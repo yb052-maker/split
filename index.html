@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Tabbly Split – חלוקת הוצאות משותפות</title>
+<meta name="description" content="Tabbly Split: חלוקת הוצאות משותפות בין חברים, שותפים ומטיילים. מי שילם, מי חייב ומי צריך להעביר למי.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e7c86">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tabbly Split">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f2f6f8;--card:#fff;--ink:#14213d;--mute:#5d6b7e;--line:#dde5ea;--acc:#0e7c86;--acc-ink:#fff;--pos:#1f8a5b;--neg:#c93f52;
@@ -57,7 +65,16 @@ body.login #ttl,body.login #sub{display:none}
 .avatar{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--line);flex:none}
 .out{background:transparent;color:var(--neg);border:1px solid var(--neg);border-radius:10px;width:100%;padding:12px;font-size:16px;margin-top:4px}
 .or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px;margin:18px 0}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.seg{display:flex;gap:6px;margin:4px 0 10px}.seg button{flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:8px 4px;font-size:14px}.seg button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.sh{padding:6px 0}.shin{display:flex;align-items:center;gap:6px}.shin input{width:100px;text-align:center}.shin b{width:16px;color:var(--mute)}
 .empty{text-align:center;color:var(--mute);padding:20px 8px}
+/* ---- תוספות: שדות כפולים, כפתורים, תאריך ---- */
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row2 label{margin-top:10px}
+.tx .row{flex-wrap:wrap}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btns .sm{flex:1;padding:10px 6px}
+input[type="date"]{min-height:44px;text-align:start}
 </style>
 </head>
 <body>
@@ -73,28 +90,64 @@ body.login #ttl,body.login #sub{display:none}
   <button role="tab" data-a="tab" data-i="ppl">חברים</button>
 </nav>
 <script type="module">
+/* =====================================================================
+   Tabbly Split – חלוקת הוצאות משותפות
+   מבנה הקובץ:
+   1. Firebase   2. מצב וכלי עזר   3. חישובים   4. תצוגות
+   5. פעולות     6. ייצוא והתראות  7. אתחול
+   ===================================================================== */
+
+/* ---------- 1. Firebase ---------- */
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import{getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,updateProfile,sendEmailVerification}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import{getFirestore,collection,doc,addDoc,getDoc,updateDoc,deleteDoc,query,where,onSnapshot,runTransaction,arrayUnion}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import{getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,updateProfile,sendEmailVerification,deleteUser}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import{getFirestore,collection,doc,addDoc,getDoc,updateDoc,deleteDoc,query,where,onSnapshot,runTransaction,arrayUnion,arrayRemove}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 var app=initializeApp({apiKey:"AIzaSyAUgF8Y9HkVxphgN1lLPSSu6Olt1auqE2s",authDomain:"split-app-22924.firebaseapp.com",projectId:"split-app-22924",storageBucket:"split-app-22924.firebasestorage.app",messagingSenderId:"38684295647",appId:"1:38684295647:web:ead4725dbf31f4329e846a"});
 var auth=getAuth(app),db=getFirestore(app);
-var S={user:null,groups:[],cur:null,tab:"exp",join:null,ready:false,pend:null,me:false,mode:"in"},PAY=["Bit","PayBox","KashCash","העברה בנקאית","מזומן"],armed=null,unsub=null,A={};
+
+/* ---------- 2. מצב וכלי עזר ---------- */
+var S={user:null,groups:[],cur:null,tab:"exp",join:null,ready:false,pend:null,me:false,mode:"in",emode:"eq",draft:{},edit:null,inst:null};
+var PAY=["Bit","PayBox","KashCash","העברה בנקאית","מזומן"];
+var CATS=[["food","🍽️","אוכל"],["groc","🛒","קניות"],["trans","🚗","תחבורה"],["stay","🏨","לינה"],["fun","🎉","בילוי"],["bills","💡","חשבונות"],["other","📦","אחר"]];
+var CURS=[["ILS","₪","שקל"],["USD","$","דולר"],["EUR","€","אירו"],["GBP","£","פאונד"]];
+var SYM="₪",armed=null,unsub=null,seen=null,A={};
+var GSVG='<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 var hm=location.hash.match(/^#join=([A-Za-z0-9]+)$/);if(hm)S.pend=hm[1];
-try{var th0=localStorage.getItem("theme");if(th0)document.documentElement.setAttribute("data-theme",th0)}catch(e){}
-function myPay(){try{var x=localStorage.getItem("mypay");if(x)return x}catch(e){}
-  for(var i=0;i<S.groups.length;i++){var p=S.groups[i].people.find(function(q){return q.uid===S.user.uid});if(p&&p.pay)return p.pay}return "Bit"}
-function myName(){try{var x=localStorage.getItem("myname");if(x)return x}catch(e){}return(S.user.displayName||(S.user.email||"").split("@")[0]||"אני").split(" ")[0]}
-function updateMine(fn){return Promise.all(S.groups.map(function(g){var ref=doc(db,"groups",g.id);
-  return runTransaction(db,function(t){return t.get(ref).then(function(sn){var d=sn.data(),p=d.people.find(function(x){return x.uid===S.user.uid});if(p){fn(p);t.update(ref,{people:d.people})}})})}))
-  .then(function(){msg("נשמר.",true)}).catch(function(){msg("השמירה נכשלה. נסה שוב.")})}
+
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}}
+var th0=ls("theme");if(th0)document.documentElement.setAttribute("data-theme",th0);
+
 function msg(t,ok){var m=document.getElementById("msg");m.textContent=t;m.style.background=ok?"var(--acc)":"var(--neg)";m.style.color=ok?"var(--acc-ink)":"#fff";m.style.display="block";clearTimeout(window._mt);window._mt=setTimeout(function(){m.style.display="none"},4000)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function money(n){return "₪"+(Math.round(n*100)/100).toLocaleString("he-IL",{maximumFractionDigits:2})}
+function symOf(c){var x=CURS.find(function(k){return k[0]===c});return x?x[1]:"₪"}
+function money(n,s){return(s||SYM)+(Math.round(n*100)/100).toLocaleString("he-IL",{maximumFractionDigits:2})}
+function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function fmtDate(s){if(!s)return "";var p=s.split("-");return p[2]+"."+p[1]}
+function val(id){var el=document.getElementById(id);return el?el.value:""}
+function catIcon(k){var c=CATS.find(function(x){return x[0]===k});return c?c[1]:"📦"}
+function gcur(g){return g.cur||"ILS"}
 function G(){return S.groups.find(function(g){return g.id===S.cur})}
 function nm(id){var p=G().people.find(function(x){return x.id===id});return p?p.name:"?"}
 function pp(id){var p=G().people.find(function(x){return x.id===id});return p?p.pay:""}
+function myPay(){var x=ls("mypay");if(x)return x;
+  for(var i=0;i<S.groups.length;i++){var p=S.groups[i].people.find(function(q){return q.uid===S.user.uid});if(p&&p.pay)return p.pay}return "Bit"}
+function myName(){return ls("myname")||(S.user.displayName||(S.user.email||"").split("@")[0]||"אני").split(" ")[0]}
+function link(){return location.origin+location.pathname+"#join="+S.cur}
+function download(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+/* שמירת שינוי בקבוצה הנוכחית בצורה בטוחה לכתיבה במקביל */
+function mutate(fn){var ref=doc(db,"groups",S.cur);
+  return runTransaction(db,function(t){return t.get(ref).then(function(s){var d=s.data();fn(d);t.update(ref,{people:d.people,expenses:d.expenses,paid:d.paid,rates:d.rates||{}})})}).catch(function(){msg("השמירה נכשלה. בדוק חיבור ונסה שוב.")})}
+/* עדכון הפרטים שלי בכל הקבוצות */
+function updateMine(fn){return Promise.all(S.groups.map(function(g){var ref=doc(db,"groups",g.id);
+  return runTransaction(db,function(t){return t.get(ref).then(function(sn){var d=sn.data(),p=d.people.find(function(x){return x.uid===S.user.uid});if(p){fn(p);t.update(ref,{people:d.people})}})})}))
+  .then(function(){msg("נשמר.",true)}).catch(function(){msg("השמירה נכשלה. נסה שוב.")})}
+
+/* ---------- 3. חישובים ---------- */
+function owes(e){var o={};
+  if(e.mode==="pct"||e.mode==="amt"){Object.keys(e.shares||{}).forEach(function(id){var v=e.shares[id]||0;o[id]=e.mode==="pct"?e.amount*v/100:v});return o}
+  if(!e.split.length)return o;var each=e.amount/e.split.length;e.split.forEach(function(id){o[id]=each});return o}
 function net(g){var b={};g.people.forEach(function(p){b[p.id]=0});
-  g.expenses.forEach(function(e){if(!e.split.length)return;var each=e.amount/e.split.length;b[e.payer]=(b[e.payer]||0)+e.amount;e.split.forEach(function(id){b[id]=(b[id]||0)-each})});
+  g.expenses.forEach(function(e){var o=owes(e);if(!Object.keys(o).length)return;b[e.payer]=(b[e.payer]||0)+e.amount;Object.keys(o).forEach(function(id){b[id]=(b[id]||0)-o[id]})});
   g.paid.forEach(function(x){b[x.from]=(b[x.from]||0)+x.v;b[x.to]=(b[x.to]||0)-x.v});return b}
 function settle(g){var b=net(g),d=[],c=[];
   Object.keys(b).forEach(function(id){var v=Math.round(b[id]*100)/100;if(v<-0.01)d.push({id:id,v:-v});else if(v>0.01)c.push({id:id,v:v})});
@@ -103,76 +156,108 @@ function settle(g){var b=net(g),d=[],c=[];
   while(i<d.length&&j<c.length){var m=Math.min(d[i].v,c[j].v);out.push({from:d[i].id,to:c[j].id,v:Math.round(m*100)/100});d[i].v-=m;c[j].v-=m;if(d[i].v<0.01)i++;if(c[j].v<0.01)j++}
   return out}
 function myNet(g){var p=g.people.find(function(x){return x.uid===S.user.uid});return p?(net(g)[p.id]||0):0}
-function link(){return location.origin+location.pathname+"#join="+S.cur}
-function mutate(fn){var ref=doc(db,"groups",S.cur);
-  return runTransaction(db,function(t){return t.get(ref).then(function(s){var d=s.data();fn(d);t.update(ref,{people:d.people,expenses:d.expenses,paid:d.paid})})}).catch(function(){msg("השמירה נכשלה. בדוק חיבור ונסה שוב.")})}
+function shareTxt(e){if(e.mode==="pct"||e.mode==="amt")return Object.keys(e.shares).map(function(id){return nm(id)+" "+(e.mode==="pct"?e.shares[id]+"%":money(e.shares[id]))}).join(", ");return "חלוקה בין "+e.split.length}
+
+/* ---------- 4. תצוגות ---------- */
 function render(){
-  armed=null;document.body.classList.toggle("login",!!S.ready&&(!S.user||!S.user.emailVerified));
+  armed=null;
+  document.body.classList.toggle("login",!!S.ready&&(!S.user||!S.user.emailVerified));
   var nav=document.querySelector("nav"),v=document.getElementById("view"),h1=document.getElementById("ttl"),sub=document.getElementById("sub");
   nav.style.display="none";h1.textContent="Tabbly Split";
   if(!S.ready){sub.textContent="";v.innerHTML='<div class="empty">טוען...</div>';return}
-  if(!S.user){sub.textContent="חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים.";v.innerHTML='<div class="hero"><div class="logo" aria-hidden="true">₪</div><h1 class="hl">Tabbly Split</h1><p class="sub2">חלוקת הוצאות משותפות</p><p class="tag">חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים</p><ul class="steps"><li><b>1</b>פותחים קבוצה לטיול, לדירה או לארוחה</li><li><b>2</b>מזמינים חברים בקישור אחד בוואטסאפ</li><li><b>3</b>רואים מי חייב למי ומשלמים ב-Bit או PayBox</li></ul><button class="gbtn" data-a="login"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>המשך עם Google</button><div class="or"><span>או עם אימייל</span></div>'+loginForm()+'<p class="fine">הקבוצות שלך מסונכרנות בכל מכשיר.</p></div>';return}
-  if(!S.user.emailVerified){sub.textContent="";v.innerHTML='<div class="hero"><div class="logo" aria-hidden="true">✉</div><h1 class="hl">אמת את האימייל</h1><p class="tag">שלחנו קישור אימות ל-<b dir="ltr">'+esc(S.user.email||"")+'</b>. לחץ עליו וחזור לכאן. בדוק גם בתיקיית הספאם.</p><button class="pri" data-a="checkVerified">אימתתי, המשך</button><div class="row" style="margin-top:12px;justify-content:center"><button class="ghost" data-a="resendVerify">שלח שוב</button><button class="ghost" data-a="logout">התנתק</button></div></div>';return}
+  if(!S.user){sub.textContent="חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים.";v.innerHTML=viewLogin();return}
+  if(!S.user.emailVerified){sub.textContent="";v.innerHTML=viewVerify();return}
   if(S.join){sub.textContent="";v.innerHTML=viewJoin();return}
   if(S.me){h1.innerHTML='<button class="ghost" data-a="home" aria-label="חזרה">→</button> החשבון שלי';sub.textContent="";v.innerHTML=viewMe();return}
-  if(!S.cur||!G()){sub.textContent="קבוצה לכל טיול, דירה או ארוחה.";v.innerHTML=viewHome();return}
+  if(!S.cur||!G()){SYM="₪";sub.textContent="קבוצה לכל טיול, דירה או ארוחה.";v.innerHTML=viewHome();return}
+  SYM=symOf(gcur(G()));
   nav.style.display="flex";h1.innerHTML='<button class="ghost" data-a="home" aria-label="חזרה לכל הקבוצות">→</button> '+esc(G().name);
   sub.textContent="מי שילם, מי חייב, ומי צריך להעביר למי.";
   document.querySelectorAll("nav button").forEach(function(b){b.setAttribute("aria-selected",b.dataset.i===S.tab)});
   v.innerHTML=S.tab==="ppl"?viewPeople():S.tab==="exp"?viewExp():viewBal();
+  updateRem();
 }
 function loginForm(){var up=S.mode==="up";
   return '<div class="card" style="text-align:start">'+(up?'<label for="ln">שם</label><input id="ln" autocomplete="name" maxlength="30">':'')+
   '<label for="le">אימייל</label><input id="le" type="email" autocomplete="email" dir="ltr" inputmode="email">'+
   '<label for="lp">סיסמה</label><input id="lp" type="password" autocomplete="'+(up?"new-password":"current-password")+'" dir="ltr">'+
   '<button class="pri" data-a="emailGo">'+(up?"צור חשבון":"התחבר")+'</button>'+
-  '<div class="row" style="margin-top:10px"><button class="ghost" data-a="toggleMode">'+(up?"יש לי כבר חשבון":"אין חשבון? הירשם")+'</button>'+(up?'':'<button class="ghost" data-a="forgot">שכחתי סיסמה</button>')+'</div></div>';
-}
-function viewMe(){var u=S.user,th="";try{th=localStorage.getItem("theme")||""}catch(e){}
-  var pay=myPay();
-  return '<div class="card me-h">'+(u.photoURL?'<img class="avatar" referrerpolicy="no-referrer" src="'+esc(u.photoURL)+'" alt="">':'<div class="avatar"></div>')+'<div><strong>'+esc(u.displayName||myName())+'</strong><div class="mute">'+esc(u.email||"")+'</div></div></div>'+
-  '<div class="card"><label for="mn">השם שלי בקבוצות</label><input id="mn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="saveName">שמור שם</button></div>'+
-  '<div class="card"><label for="mp">איך אני מעדיף לקבל כסף?</label><select id="mp" data-c="setMyPay">'+PAY.map(function(x){return '<option'+(x===pay?' selected':'')+'>'+x+'</option>'}).join("")+'</select><p class="mute">מתעדכן בכל הקבוצות שלך.</p></div>'+
-  '<div class="card"><label for="mt">מראה</label><select id="mt" data-c="setTheme"><option value=""'+(th===""?' selected':'')+'>אוטומטי</option><option value="light"'+(th==="light"?' selected':'')+'>בהיר</option><option value="dark"'+(th==="dark"?' selected':'')+'>כהה</option></select></div>'+
-  '<div class="card"><div class="row"><span>הקבוצות שלי</span><strong>'+S.groups.length+'</strong></div></div>'+
-  '<button class="out" data-a="logout">התנתק</button>';
-}
+  '<div class="row" style="margin-top:10px"><button class="ghost" data-a="toggleMode">'+(up?"יש לי כבר חשבון":"אין חשבון? הירשם")+'</button>'+(up?'':'<button class="ghost" data-a="forgot">שכחתי סיסמה</button>')+'</div></div>'}
+function viewLogin(){
+  return '<div class="hero"><div class="logo" aria-hidden="true">₪</div><h1 class="hl">Tabbly Split</h1><p class="sub2">חלוקת הוצאות משותפות</p><p class="tag">חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים</p>'+
+  '<ul class="steps"><li><b>1</b>פותחים קבוצה לטיול, לדירה או לארוחה</li><li><b>2</b>מזמינים חברים בקישור אחד בוואטסאפ</li><li><b>3</b>רואים מי חייב למי ומשלמים ב-Bit או PayBox</li></ul>'+
+  '<button class="gbtn" data-a="login">'+GSVG+'המשך עם Google</button><div class="or"><span>או עם אימייל</span></div>'+loginForm()+'<p class="fine">הקבוצות שלך מסונכרנות בכל מכשיר.</p></div>'}
+function viewVerify(){
+  return '<div class="hero"><div class="logo" aria-hidden="true">✉</div><h1 class="hl">אמת את האימייל</h1><p class="tag">שלחנו קישור אימות ל-<b dir="ltr">'+esc(S.user.email||"")+'</b>. לחץ עליו וחזור לכאן. בדוק גם בתיקיית הספאם.</p><button class="pri" data-a="checkVerified">אימתתי, המשך</button><div class="row" style="margin-top:12px;justify-content:center"><button class="ghost" data-a="resendVerify">שלח שוב</button><button class="ghost" data-a="logout">התנתק</button></div></div>'}
 function viewJoin(){var d=S.join.data;
   return '<div class="card"><strong>הוזמנת להצטרף ל'+esc(d.name)+'</strong><label for="jw">מי אתה ברשימה?</label><select id="jw">'+d.people.filter(function(p){return!p.uid}).map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+'</option>'}).join("")+'<option value="__new">אני לא ברשימה</option></select>'+
-  '<label for="jn">השם שלך (אם לא ברשימה)</label><input id="jn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="doJoin">הצטרף</button></div>';
-}
+  '<label for="jn">השם שלך (אם לא ברשימה)</label><input id="jn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="doJoin">הצטרף</button></div>'}
+
 function viewHome(){
-  var first=myName(),up=0,dn=0;
-  S.groups.forEach(function(g){var v=myNet(g);if(v>0.01)up+=v;else if(v<-0.01)dn+=-v});
-  var h='<div class="card"><div class="row"><strong>שלום '+esc(first)+'</strong><button class="sm" data-a="me">⚙ החשבון שלי</button></div>';
-  if(S.groups.length)h+='<div class="row" style="margin-top:8px"><div><div class="mute">חייבים לך</div><strong class="pos">'+money(up)+'</strong></div><div><div class="mute">אתה חייב</div><strong class="neg">'+money(dn)+'</strong></div></div>';
+  var up={},dn={};
+  S.groups.forEach(function(g){var v=myNet(g),s=symOf(gcur(g));if(v>0.01)up[s]=(up[s]||0)+v;else if(v<-0.01)dn[s]=(dn[s]||0)-v});
+  var sum=function(o){var k=Object.keys(o);return k.length?k.map(function(s){return money(o[s],s)}).join(" · "):money(0,"₪")};
+  var h='<div class="card"><div class="row"><strong>שלום '+esc(myName())+'</strong><button class="sm" data-a="me">⚙ החשבון שלי</button></div>';
+  if(S.groups.length)h+='<div class="row" style="margin-top:8px"><div><div class="mute">חייבים לך</div><strong class="pos">'+sum(up)+'</strong></div><div><div class="mute">אתה חייב</div><strong class="neg">'+sum(dn)+'</strong></div></div>';
   h+='</div><div class="card"><label for="gn">קבוצה חדשה</label><input id="gn" placeholder="למשל: טיול לאילת" maxlength="40"><button class="pri" data-a="addGroup">צור קבוצה</button></div>';
   if(!S.groups.length)return h+'<div class="empty">עוד אין קבוצות. צור את הראשונה למעלה, או פתח קישור הזמנה מחבר.</div>';
   h+='<div class="card">';
-  S.groups.forEach(function(g){var v=myNet(g),t=v>0.01?'<span class="pos">חייבים לך '+money(v)+'</span>':v<-0.01?'<span class="neg">אתה חייב '+money(-v)+'</span>':'מאוזן';
+  S.groups.forEach(function(g){var v=myNet(g),s=symOf(gcur(g)),t=v>0.01?'<span class="pos">חייבים לך '+money(v,s)+'</span>':v<-0.01?'<span class="neg">אתה חייב '+money(-v,s)+'</span>':'מאוזן';
     h+='<div class="row exp"><button class="ghost grow" data-a="open" data-i="'+g.id+'"><strong>'+esc(g.name)+'</strong><br><span class="mute">'+g.people.length+' חברים. '+t+'</span></button><button class="ghost" data-a="delGroup" data-i="'+g.id+'">מחק</button></div>'});
-  return h+'</div>';
-}
+  return h+'</div>'}
+
+function viewMe(){var u=S.user,th=ls("theme"),pay=myPay(),nf=ls("notif")==="1"&&("Notification" in window)&&Notification.permission==="granted";
+  return '<div class="card me-h">'+(u.photoURL?'<img class="avatar" referrerpolicy="no-referrer" src="'+esc(u.photoURL)+'" alt="">':'<div class="avatar"></div>')+'<div><strong>'+esc(u.displayName||myName())+'</strong><div class="mute">'+esc(u.email||"")+'</div></div></div>'+
+  '<div class="card"><label for="mn">השם שלי בקבוצות</label><input id="mn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="saveName">שמור שם</button></div>'+
+  '<div class="card"><label for="mp">איך אני מעדיף לקבל כסף?</label><select id="mp" data-c="setMyPay">'+PAY.map(function(x){return '<option'+(x===pay?" selected":"")+'>'+x+'</option>'}).join("")+'</select><p class="mute">מתעדכן בכל הקבוצות שלך.</p></div>'+
+  '<div class="card"><label for="mt">מראה</label><select id="mt" data-c="setTheme"><option value=""'+(th===""?" selected":"")+'>אוטומטי</option><option value="light"'+(th==="light"?" selected":"")+'>בהיר</option><option value="dark"'+(th==="dark"?" selected":"")+'>כהה</option></select></div>'+
+  '<div class="card"><label for="mf">התראות כשחבר מוסיף הוצאה</label><select id="mf" data-c="setNotif"><option value="0"'+(nf?"":" selected")+'>כבוי</option><option value="1"'+(nf?" selected":"")+'>פעיל</option></select><p class="mute">ההתראות מופיעות כשהאפליקציה פתוחה או פועלת ברקע. התראות כשהאפליקציה סגורה לגמרי דורשות שרת ועדיין לא נתמכות.</p></div>'+
+  installCard()+
+  '<button class="out" data-a="logout">התנתק</button><button class="out" style="margin-top:10px;opacity:.8" data-a="delAccount">מחק את החשבון שלי</button>'}
+function installCard(){if(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)return "";
+  if(S.inst)return '<div class="card"><strong>התקנה כאפליקציה</strong><p class="mute">אייקון על מסך הבית ופתיחה במסך מלא.</p><button class="pri" data-a="install">התקן</button></div>';
+  return '<div class="card"><strong>התקנה כאפליקציה</strong><p class="mute">בכרום: תפריט ⋮ ואז "הוספה למסך הבית". באייפון (ספארי): כפתור שיתוף ואז "הוסף למסך הבית".</p></div>'}
+
 function viewPeople(){var g=G();
   var h='<div class="card"><strong>הזמן חברים</strong><p class="mute">שלח את הקישור. מי שנכנס אליו מתחבר ומצטרף לקבוצה.</p><button class="pri" data-a="invite">שלח קישור בוואטסאפ</button><button class="sm" style="margin-top:8px" data-a="copyLink">העתק קישור</button></div>';
   h+='<div class="card"><label for="pn">הוספת חבר ידנית (בלי אפליקציה)</label><input id="pn" placeholder="שם" maxlength="30"><label for="pa">איך הוא מעדיף לקבל כסף?</label><select id="pa">'+PAY.map(function(x){return '<option>'+x+'</option>'}).join("")+'</select><button class="pri" data-a="addPerson">הוסף</button></div><div class="card">';
-  g.people.forEach(function(p){h+='<div class="row exp"><span>'+esc(p.name)+(p.uid===S.user.uid?' <span class="mute">(אתה)</span>':'')+'</span><select class="mini" data-c="setPay" data-i="'+p.id+'" aria-label="אפליקציית תשלום של '+esc(p.name)+'">'+PAY.map(function(x){return '<option'+(x===p.pay?' selected':'')+'>'+x+'</option>'}).join("")+'</select><button class="ghost" data-a="delPerson" data-i="'+p.id+'">הסר</button></div>'});
-  return h+'</div>';
-}
-function viewExp(){var g=G();
+  g.people.forEach(function(p){h+='<div class="row exp"><span>'+esc(p.name)+(p.uid===S.user.uid?' <span class="mute">(אתה)</span>':'')+'</span><select class="mini" data-c="setPay" data-i="'+p.id+'" aria-label="אפליקציית תשלום של '+esc(p.name)+'">'+PAY.map(function(x){return '<option'+(x===p.pay?" selected":"")+'>'+x+'</option>'}).join("")+'</select><button class="ghost" data-a="delPerson" data-i="'+p.id+'">הסר</button></div>'});
+  return h+'</div>'+groupCard()}
+function groupCard(){var g=G();
+  return '<div class="card"><strong>הגדרות קבוצה</strong><label for="gr">שם הקבוצה</label><input id="gr" maxlength="40" value="'+esc(g.name)+'"><button class="sm" style="margin-top:8px;padding:8px 14px" data-a="renameGroup">שמור שם</button>'+
+  '<label for="gc">מטבע הקבוצה</label><select id="gc" data-c="setGroupCur">'+CURS.map(function(c){return '<option value="'+c[0]+'"'+(gcur(g)===c[0]?" selected":"")+'>'+c[1]+" "+c[2]+'</option>'}).join("")+'</select><p class="mute">משנה רק את הסימן המוצג, לא ממיר סכומים קיימים.</p>'+
+  '<div style="margin-top:12px"><button class="out" data-a="leaveGroup">עזוב קבוצה</button></div></div>'}
+
+function splitSection(g){var m=S.emode,D=S.draft,h='<label>איך לחלק?</label><div class="seg">'+[["eq","שווה בשווה"],["pct","באחוזים"],["amt","בסכומים"]].map(function(x){return '<button type="button" class="'+(m===x[0]?"on":"")+'" data-a="emode" data-i="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>';
+  if(m==="eq")return h+'<label>מי משתתף בחלוקה?</label><div class="chips">'+g.people.map(function(p){return '<label class="chip"><input type="checkbox" class="sp" value="'+p.id+'"'+((!D.sp||D.sp.indexOf(p.id)>-1)?" checked":"")+'>'+esc(p.name)+'</label>'}).join("")+'</div>';
+  var u=m==="pct"?"%":symOf(D.cu||gcur(g));
+  h+='<div>'+g.people.map(function(p){var v=(D.sh&&D.sh[p.id]!==undefined)?D.sh[p.id]:"";return '<div class="row sh"><span>'+esc(p.name)+'</span><span class="shin"><input class="sv" data-id="'+p.id+'" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="'+esc(v)+'"><b>'+u+'</b></span></div>'}).join("")+'</div>';
+  return h+'<div class="row" style="margin-top:6px"><span id="rem" class="mute"></span><button type="button" class="sm" data-a="fillEq">חלק שווה</button></div>'}
+function viewExp(){var g=G(),D=S.draft,gc=gcur(g),ed=S.edit?g.expenses.find(function(e){return e.id===S.edit}):null;
+  if(S.edit&&!ed){S.edit=null;D=S.draft={}}
   if(g.people.length<2)return '<div class="empty">צריך לפחות שני אנשים. הזמן חבר בלשונית חברים.</div>';
-  var h='<div class="card"><label for="ed">על מה שילמו?</label><input id="ed" placeholder="למשל: ארוחת ערב" maxlength="60">'+
-  '<label for="ea">כמה? (₪)</label><input id="ea" type="number" inputmode="decimal" min="0" step="0.01">'+
-  '<label for="ep">מי שילם?</label><select id="ep">'+g.people.map(function(p){return '<option value="'+p.id+'"'+(p.uid===S.user.uid?' selected':'')+'>'+esc(p.name)+'</option>'}).join("")+'</select>'+
-  '<label>מי משתתף בחלוקה?</label><div class="chips">'+g.people.map(function(p){return '<label class="chip"><input type="checkbox" class="sp" value="'+p.id+'" checked>'+esc(p.name)+'</label>'}).join("")+'</div>'+
-  '<button class="pri" data-a="addExp">שמור הוצאה</button></div>';
+  var cu=D.cu||gc,foreign=cu!==gc,rate=D.r||(g.rates&&g.rates[cu])||"";
+  var h='<div class="card">'+(ed?'<div class="row"><strong>עריכת הוצאה</strong><button class="ghost" data-a="cancelEdit">ביטול</button></div>':'')+
+  '<label for="ed">על מה שילמו?</label><input id="ed" placeholder="למשל: ארוחת ערב" maxlength="60" value="'+esc(D.d||"")+'">'+
+  '<div class="row2"><div><label for="ea">כמה?</label><input id="ea" type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(D.a||"")+'"></div>'+
+  '<div><label for="ecu">מטבע</label><select id="ecu" data-c="curChg">'+CURS.map(function(c){return '<option value="'+c[0]+'"'+(cu===c[0]?" selected":"")+'>'+c[1]+" "+c[2]+'</option>'}).join("")+'</select></div></div>'+
+  (foreign?'<label for="er">שער: 1 '+symOf(cu)+' = כמה '+symOf(gc)+'?</label><input id="er" type="number" inputmode="decimal" min="0" step="0.0001" value="'+esc(rate)+'"><div class="mute" id="conv"></div>':'')+
+  '<label for="ep">מי שילם?</label><select id="ep">'+g.people.map(function(p){return '<option value="'+p.id+'"'+((D.p?D.p===p.id:p.uid===S.user.uid)?" selected":"")+'>'+esc(p.name)+'</option>'}).join("")+'</select>'+
+  '<div class="row2"><div><label for="edt">תאריך</label><input id="edt" type="date" value="'+esc(D.dt||today())+'"></div><div><label for="ec">קטגוריה</label><select id="ec">'+CATS.map(function(c){return '<option value="'+c[0]+'"'+((D.c||"food")===c[0]?" selected":"")+'>'+c[1]+" "+c[2]+'</option>'}).join("")+'</select></div></div>'+
+  splitSection(g)+
+  '<button class="pri" data-a="addExp">'+(ed?"שמור שינויים":"שמור הוצאה")+'</button></div>';
   if(!g.expenses.length)return h+'<div class="empty">עוד אין הוצאות. הוסף את הראשונה למעלה.</div>';
   h+='<div class="card">';
-  g.expenses.slice().reverse().forEach(function(e){
-    h+='<div class="exp"><div class="row"><strong>'+esc(e.desc)+'</strong><span class="amt">'+money(e.amount)+'</span></div>'+
-    '<div class="row"><span class="mute">'+esc(nm(e.payer))+' שילם. חלוקה בין '+e.split.length+'</span><button class="ghost" data-a="delExp" data-i="'+e.id+'">מחק</button></div></div>'});
-  return h+'</div>';
-}
+  g.expenses.slice().sort(function(a,b){return(b.date||"").localeCompare(a.date||"")||(b.id<a.id?-1:b.id>a.id?1:0)}).forEach(function(e){
+    h+='<div class="exp"><div class="row"><strong>'+catIcon(e.cat)+" "+esc(e.desc)+'</strong><span class="amt">'+money(e.amount)+'</span></div>'+
+    '<div class="row"><span class="mute">'+(e.date?fmtDate(e.date)+" · ":"")+esc(nm(e.payer))+' שילם · '+shareTxt(e)+(e.orig?' · '+money(e.orig.a,symOf(e.orig.c)):'')+'</span><span style="white-space:nowrap"><button class="ghost" data-a="editExp" data-i="'+e.id+'">ערוך</button><button class="ghost" data-a="delExp" data-i="'+e.id+'">מחק</button></span></div></div>'});
+  return h+'</div>'}
+function updateRem(){var a=parseFloat(val("ea"))||0,cv=document.getElementById("conv");
+  if(cv){var r=parseFloat(val("er"))||0;cv.textContent=(a>0&&r>0)?"≈ "+money(a*r):""}
+  var rem=document.getElementById("rem");if(!rem)return;var t=0;document.querySelectorAll(".sv").forEach(function(x){t+=parseFloat(x.value)||0});t=Math.round(t*100)/100;
+  if(S.emode==="pct"){rem.textContent="סה״כ "+t+"% מתוך 100%";rem.style.color=Math.abs(t-100)<0.01?"var(--pos)":""}
+  else{var cs=symOf(val("ecu")||gcur(G()));rem.textContent="סה״כ "+money(t,cs)+" מתוך "+money(a,cs);rem.style.color=(a>0&&Math.abs(t-a)<0.01)?"var(--pos)":""}}
+
 function viewBal(){var g=G();
   if(!g.expenses.length)return '<div class="empty">אחרי שתוסיף הוצאות, כאן יופיע מי חייב למי.</div>';
   var b=net(g),max=1;g.people.forEach(function(p){max=Math.max(max,Math.abs(b[p.id]||0))});
@@ -184,76 +269,180 @@ function viewBal(){var g=G();
   h+='<div class="card"><strong>ההעברות שיסגרו הכול</strong>';
   if(!t.length)h+='<div class="empty">הכול מאוזן. אף אחד לא חייב כלום.</div>';
   t.forEach(function(x,i){h+='<div class="tx"><div class="row"><span>'+esc(nm(x.from))+' מעביר ל'+esc(nm(x.to))+'</span><span class="amt">'+money(x.v)+'</span></div>'+
-    '<div class="row"><span class="mute">'+esc(nm(x.to))+' מעדיף: '+esc(pp(x.to)||"-")+'</span><span><button class="sm" data-a="payCopy" data-i="'+i+'">העתק סכום</button> <button class="sm ok" data-a="markPaid" data-i="'+i+'">שולם</button></span></div></div>'});
+    '<div class="row"><span class="mute">'+esc(nm(x.to))+' מעדיף: '+esc(pp(x.to)||"-")+'</span></div>'+
+    '<div class="btns"><button class="sm" data-a="payCopy" data-i="'+i+'">העתק סכום</button><button class="sm" data-a="remind" data-i="'+i+'">תזכורת</button><button class="sm ok" data-a="markPaid" data-i="'+i+'">שולם</button></div></div>'});
   h+='</div>';
   if(g.paid.length){h+='<div class="card"><strong>כבר שולם</strong>';
     g.paid.forEach(function(x){h+='<div class="row tx"><span class="mute">'+esc(nm(x.from))+' העביר ל'+esc(nm(x.to))+' '+money(x.v)+'</span><button class="ghost" data-a="undoPaid" data-i="'+x.id+'">בטל</button></div>'});h+='</div>'}
   if(t.length)h+='<button class="pri" data-a="share">שלח סיכום בוואטסאפ</button>';
-  return h;
-}
+  h+='<div class="btns"><button class="sm" data-a="shareImg">שתף כתמונה</button><button class="sm" data-a="exportCsv">ייצוא ל-Excel</button></div>';
+  return h}
+
+/* ---------- 5. פעולות ---------- */
+/* התחברות */
+function authErr(e){var m={"auth/invalid-credential":"אימייל או סיסמה שגויים.","auth/wrong-password":"אימייל או סיסמה שגויים.","auth/user-not-found":"אימייל או סיסמה שגויים.","auth/email-already-in-use":"כבר קיים חשבון עם האימייל הזה. נסה להתחבר.","auth/weak-password":"הסיסמה חלשה מדי. נדרשים לפחות 6 תווים.","auth/invalid-email":"כתובת האימייל לא תקינה.","auth/too-many-requests":"יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.","auth/operation-not-allowed":"התחברות באימייל עוד לא הופעלה ב-Firebase.","auth/network-request-failed":"אין חיבור לאינטרנט."};msg(m[e.code]||"משהו השתבש. נסה שוב.")}
 A.login=function(){signInWithPopup(auth,new GoogleAuthProvider()).catch(function(){msg("ההתחברות נכשלה. נסה שוב.")})};
 A.logout=function(){S.cur=null;S.me=false;signOut(auth)};
-A.me=function(){S.me=true;render()};
-A.home=function(){S.cur=null;S.me=false;render()};
-A.open=function(i){S.cur=i;S.tab="exp";render()};
-A.tab=function(i){S.tab=i;render()};
-A.addGroup=function(){var el=document.getElementById("gn"),n=el.value.trim();if(!n){el.focus();return}
-  var me=myName();
-  addDoc(collection(db,"groups"),{name:n,members:[S.user.uid],people:[{id:"p"+Date.now(),name:me,pay:myPay(),uid:S.user.uid}],expenses:[],paid:[],createdAt:Date.now()})
-  .then(function(r){S.cur=r.id;S.tab="ppl";render()}).catch(function(){msg("יצירת הקבוצה נכשלה. בדוק את כללי האבטחה ב-Firebase.")})};
-A.delGroup=function(i,b){if(armed!==i){armed=i;b.textContent="בטוח? לחץ שוב";return}
-  deleteDoc(doc(db,"groups",i)).catch(function(){msg("המחיקה נכשלה.")});armed=null};
-A.invite=function(){window.open("https://wa.me/?text="+encodeURIComponent("הצטרף לקבוצה \""+G().name+"\" ב-Tabbly Split:\n"+link()),"_blank")};
-A.copyLink=function(){var l=link();try{navigator.clipboard.writeText(l).then(function(){msg("הקישור הועתק.",true)},function(){msg(l,true)})}catch(e){msg(l,true)}};
-A.addPerson=function(){var el=document.getElementById("pn"),n=el.value.trim(),p=document.getElementById("pa").value;if(!n){el.focus();return}
-  mutate(function(g){g.people.push({id:"p"+Date.now()+Math.floor(Math.random()*999),name:n,pay:p})})};
-A.delPerson=function(i){var g=G();if(g.expenses.some(function(e){return e.payer===i||e.split.indexOf(i)>-1})||g.paid.some(function(x){return x.from===i||x.to===i})){msg("לא ניתן להסיר מישהו שמופיע בהוצאות. מחק קודם את ההוצאות שלו.");return}
-  mutate(function(d){d.people=d.people.filter(function(p){return p.id!==i})})};
-A.setPay=function(i,el){mutate(function(g){var p=g.people.find(function(x){return x.id===i});if(p)p.pay=el.value})};
-A.addExp=function(){var d=document.getElementById("ed").value.trim(),a=parseFloat(document.getElementById("ea").value),p=document.getElementById("ep").value,
-  sp=Array.prototype.map.call(document.querySelectorAll(".sp:checked"),function(x){return x.value});
-  if(!d){document.getElementById("ed").focus();return}
-  if(!(a>0)){document.getElementById("ea").focus();return}
-  if(!sp.length){msg("בחר לפחות משתתף אחד בחלוקה.");return}
-  mutate(function(g){g.expenses.push({id:"e"+Date.now(),desc:d,amount:a,payer:p,split:sp})})};
-A.delExp=function(i){mutate(function(g){g.expenses=g.expenses.filter(function(e){return e.id!==i})})};
-A.payCopy=function(i){var g=G(),x=settle(g)[i];if(!x)return;var how=pp(x.to)||"האפליקציה שלו",t=String(x.v);
-  var fb=function(){msg("העבר "+money(x.v)+" ל"+nm(x.to)+" דרך "+how+".",true)};
-  try{navigator.clipboard.writeText(t).then(function(){msg("הסכום "+money(x.v)+" הועתק. פתח את "+how+" והעבר ל"+nm(x.to)+".",true)},fb)}catch(e){fb()}};
-A.markPaid=function(i){var x=settle(G())[i];if(!x)return;mutate(function(g){g.paid.push({id:"x"+Date.now(),from:x.from,to:x.to,v:x.v})})};
-A.undoPaid=function(i){mutate(function(g){g.paid=g.paid.filter(function(x){return x.id!==i})})};
-A.share=function(){var g=G(),t=settle(g).map(function(x){return "• "+nm(x.from)+" מעביר ל"+nm(x.to)+" "+money(x.v)+(pp(x.to)?" ("+pp(x.to)+")":"")}).join("\n");
-  window.open("https://wa.me/?text="+encodeURIComponent("סיכום חלוקת הוצאות – "+g.name+":\n"+t),"_blank")};
-A.doJoin=function(){var j=S.join,sel=document.getElementById("jw").value,n=document.getElementById("jn").value.trim(),uid=S.user.uid;
-  if(sel==="__new"&&!n){document.getElementById("jn").focus();return}
-  updateDoc(doc(db,"groups",j.id),{members:arrayUnion(uid)}).then(function(){S.cur=j.id;S.join=null;
-    return mutate(function(g){if(sel==="__new")g.people.push({id:"p"+Date.now(),name:n,pay:myPay(),uid:uid});else{var p=g.people.find(function(x){return x.id===sel});if(p&&!p.uid)p.uid=uid}})})
-  .then(function(){render()}).catch(function(){msg("ההצטרפות נכשלה.")})};
-A.saveName=function(){var el=document.getElementById("mn"),n=el.value.trim();if(!n){el.focus();return}
-  try{localStorage.setItem("myname",n)}catch(e){}updateMine(function(p){p.name=n})};
-A.setMyPay=function(i,el){try{localStorage.setItem("mypay",el.value)}catch(e){}updateMine(function(p){p.pay=el.value})};
-A.setTheme=function(i,el){var v=el.value;try{localStorage.setItem("theme",v)}catch(e){}if(v)document.documentElement.setAttribute("data-theme",v);else document.documentElement.removeAttribute("data-theme")};
-function authErr(e){var m={"auth/invalid-credential":"אימייל או סיסמה שגויים.","auth/wrong-password":"אימייל או סיסמה שגויים.","auth/user-not-found":"אימייל או סיסמה שגויים.","auth/email-already-in-use":"כבר קיים חשבון עם האימייל הזה. נסה להתחבר.","auth/weak-password":"הסיסמה חלשה מדי. נדרשים לפחות 6 תווים.","auth/invalid-email":"כתובת האימייל לא תקינה.","auth/too-many-requests":"יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.","auth/operation-not-allowed":"התחברות באימייל עוד לא הופעלה ב-Firebase.","auth/network-request-failed":"אין חיבור לאינטרנט."};msg(m[e.code]||"משהו השתבש. נסה שוב.")}
 A.toggleMode=function(){S.mode=S.mode==="up"?"in":"up";render()};
-A.emailGo=function(){var em=document.getElementById("le").value.trim(),pw=document.getElementById("lp").value,ne=document.getElementById("ln");
+A.emailGo=function(){var em=val("le").trim(),pw=val("lp"),ne=document.getElementById("ln");
   if(!em){document.getElementById("le").focus();return}
   if(!pw){document.getElementById("lp").focus();return}
   if(S.mode==="up"){var n=ne?ne.value.trim():"";if(!n){ne.focus();return}
     createUserWithEmailAndPassword(auth,em,pw).then(function(c){return updateProfile(c.user,{displayName:n}).then(function(){return sendEmailVerification(c.user)}).then(function(){render()})}).catch(authErr)}
   else signInWithEmailAndPassword(auth,em,pw).catch(authErr)};
-A.forgot=function(){var em=document.getElementById("le").value.trim();if(!em){document.getElementById("le").focus();msg("כתוב קודם את האימייל שלך.");return}
+A.forgot=function(){var em=val("le").trim();if(!em){document.getElementById("le").focus();msg("כתוב קודם את האימייל שלך.");return}
   sendPasswordResetEmail(auth,em).then(function(){msg("שלחנו קישור לאיפוס סיסמה למייל. בדוק גם בספאם.",true)}).catch(authErr)};
-document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.closest&&e.target.closest("#le,#lp,#ln"))A.emailGo()});
 A.checkVerified=function(){auth.currentUser.reload().then(function(){S.user=auth.currentUser;if(!S.user.emailVerified)msg("האימייל עוד לא אומת. לחץ על הקישור במייל ונסה שוב.");render()}).catch(authErr)};
 A.resendVerify=function(){sendEmailVerification(auth.currentUser).then(function(){msg("שלחנו מייל אימות חדש.",true)}).catch(authErr)};
+
+/* ניווט */
+A.home=function(){S.cur=null;S.me=false;S.edit=null;S.draft={};S.emode="eq";render()};
+A.me=function(){S.me=true;render()};
+A.open=function(i){S.cur=i;S.tab="exp";S.edit=null;S.draft={};S.emode="eq";render()};
+A.tab=function(i){S.tab=i;S.edit=null;S.draft={};S.emode="eq";render()};
+
+/* קבוצות וחברים */
+A.addGroup=function(){var el=document.getElementById("gn"),n=el.value.trim();if(!n){el.focus();return}
+  addDoc(collection(db,"groups"),{name:n,cur:"ILS",members:[S.user.uid],people:[{id:"p"+Date.now(),name:myName(),pay:myPay(),uid:S.user.uid}],expenses:[],paid:[],rates:{},createdAt:Date.now()})
+  .then(function(r){S.cur=r.id;S.tab="ppl";render()}).catch(function(){msg("יצירת הקבוצה נכשלה. בדוק את כללי האבטחה ב-Firebase.")})};
+A.delGroup=function(i,b){if(armed!==i){armed=i;b.textContent="בטוח? לחץ שוב";return}
+  deleteDoc(doc(db,"groups",i)).catch(function(){msg("המחיקה נכשלה.")});armed=null};
+A.renameGroup=function(){var el=document.getElementById("gr"),n=el.value.trim();if(!n){el.focus();return}
+  updateDoc(doc(db,"groups",S.cur),{name:n}).then(function(){msg("השם עודכן.",true)}).catch(function(){msg("השמירה נכשלה.")})};
+A.setGroupCur=function(i,el){updateDoc(doc(db,"groups",S.cur),{cur:el.value}).catch(function(){msg("השמירה נכשלה.")})};
+A.leaveGroup=function(i,b){var g=G(),last=g.members.length<=1;
+  if(armed!=="leave"){armed="leave";b.textContent=last?"אתה האחרון, הקבוצה תימחק. לחץ שוב":"בטוח? לחץ שוב";return}
+  armed=null;var id=S.cur,uid=S.user.uid;
+  if(last){deleteDoc(doc(db,"groups",id)).then(function(){S.cur=null;render()}).catch(function(){msg("המחיקה נכשלה.")});return}
+  mutate(function(d){var p=d.people.find(function(x){return x.uid===uid});if(p)delete p.uid})
+  .then(function(){return updateDoc(doc(db,"groups",id),{members:arrayRemove(uid)})}).then(function(){S.cur=null;render()}).catch(function(){msg("העזיבה נכשלה.")})};
+A.invite=function(){window.open("https://wa.me/?text="+encodeURIComponent("הצטרף לקבוצה \""+G().name+"\" ב-Tabbly Split:\n"+link()),"_blank")};
+A.copyLink=function(){var l=link();try{navigator.clipboard.writeText(l).then(function(){msg("הקישור הועתק.",true)},function(){msg(l,true)})}catch(e){msg(l,true)}};
+A.addPerson=function(){var el=document.getElementById("pn"),n=el.value.trim(),p=val("pa");if(!n){el.focus();return}
+  mutate(function(g){g.people.push({id:"p"+Date.now()+Math.floor(Math.random()*999),name:n,pay:p})})};
+A.delPerson=function(i){var g=G();if(g.expenses.some(function(e){return e.payer===i||e.split.indexOf(i)>-1})||g.paid.some(function(x){return x.from===i||x.to===i})){msg("לא ניתן להסיר מישהו שמופיע בהוצאות. מחק קודם את ההוצאות שלו.");return}
+  mutate(function(d){d.people=d.people.filter(function(p){return p.id!==i})})};
+A.setPay=function(i,el){mutate(function(g){var p=g.people.find(function(x){return x.id===i});if(p)p.pay=el.value})};
+A.doJoin=function(){var j=S.join,sel=val("jw"),n=val("jn").trim(),uid=S.user.uid;
+  if(sel==="__new"&&!n){document.getElementById("jn").focus();return}
+  updateDoc(doc(db,"groups",j.id),{members:arrayUnion(uid)}).then(function(){S.cur=j.id;S.join=null;
+    return mutate(function(g){if(sel==="__new")g.people.push({id:"p"+Date.now(),name:n,pay:myPay(),uid:uid});else{var p=g.people.find(function(x){return x.id===sel});if(p&&!p.uid)p.uid=uid}})})
+  .then(function(){render()}).catch(function(){msg("ההצטרפות נכשלה.")})};
+
+/* הוצאות */
+function readDraft(){var D={d:val("ed"),a:val("ea"),p:val("ep"),dt:val("edt"),c:val("ec"),cu:val("ecu"),r:val("er")};
+  if(document.querySelectorAll(".sp").length){D.sp=[];document.querySelectorAll(".sp:checked").forEach(function(x){D.sp.push(x.value)})}
+  if(document.querySelectorAll(".sv").length){D.sh={};document.querySelectorAll(".sv").forEach(function(x){if(x.value!=="")D.sh[x.dataset.id]=x.value})}
+  return D}
+A.addExp=function(){var g=G(),gc=gcur(g),d=val("ed").trim(),a=parseFloat(val("ea")),p=val("ep"),dt=val("edt")||today(),c=val("ec")||"other",cu=val("ecu")||gc,m=S.emode,sp=[],sh=null,eid=S.edit,r=1;
+  if(!d){document.getElementById("ed").focus();return}
+  if(!(a>0)){document.getElementById("ea").focus();return}
+  if(cu!==gc){r=parseFloat(val("er"));if(!(r>0)){document.getElementById("er").focus();msg("כתוב את שער ההמרה.");return}}
+  if(m==="eq"){sp=Array.prototype.map.call(document.querySelectorAll(".sp:checked"),function(x){return x.value});if(!sp.length){msg("בחר לפחות משתתף אחד בחלוקה.");return}}
+  else{sh={};var t=0;document.querySelectorAll(".sv").forEach(function(x){var v=parseFloat(x.value)||0;if(v>0){sh[x.dataset.id]=v;t+=v}});sp=Object.keys(sh);
+    if(!sp.length){msg("הזן ערך לפחות לאחד המשתתפים.");return}
+    if(m==="pct"&&Math.abs(t-100)>0.01){msg("האחוזים חייבים להסתכם ב-100. כרגע: "+(Math.round(t*100)/100)+".");return}
+    if(m==="amt"&&Math.abs(t-a)>0.01){msg("הסכומים חייבים להסתכם ב-"+money(a,symOf(cu))+". כרגע: "+money(t,symOf(cu))+".");return}}
+  var amount=Math.round(a*r*100)/100;
+  if(m==="amt"&&r!==1){var tot=0;Object.keys(sh).forEach(function(k){sh[k]=Math.round(sh[k]*r*100)/100;tot+=sh[k]});sh[sp[0]]=Math.round((sh[sp[0]]+amount-tot)*100)/100}
+  S.draft={};S.edit=null;S.emode="eq";
+  mutate(function(g2){var k=eid?g2.expenses.findIndex(function(x){return x.id===eid}):-1,old=k>-1?g2.expenses[k]:null;
+    var e={id:eid||"e"+Date.now(),desc:d,amount:amount,payer:p,split:sp,date:dt,cat:c,by:(old&&old.by)||S.user.uid};
+    if(sh){e.mode=m;e.shares=sh}
+    if(cu!==gc){e.orig={a:a,c:cu,r:r};g2.rates=g2.rates||{};g2.rates[cu]=r}
+    if(k>-1)g2.expenses[k]=e;else g2.expenses.push(e)})};
+A.editExp=function(i){var g=G(),e=g.expenses.find(function(x){return x.id===i});if(!e)return;var o=e.orig,sh=null;
+  if(e.shares){sh={};Object.keys(e.shares).forEach(function(k){var v=e.shares[k];if(o&&e.mode==="amt")v=Math.round(v/o.r*100)/100;sh[k]=v})}
+  S.edit=i;S.emode=e.mode||"eq";S.draft={d:e.desc,a:String(o?o.a:e.amount),p:e.payer,dt:e.date,c:e.cat,cu:o?o.c:gcur(g),r:o?String(o.r):"",sp:e.split,sh:sh};render();window.scrollTo(0,0)};
+A.cancelEdit=function(){S.edit=null;S.draft={};S.emode="eq";render()};
+A.delExp=function(i){mutate(function(g){g.expenses=g.expenses.filter(function(e){return e.id!==i})})};
+A.emode=function(i){var D=readDraft();D.sh=null;S.draft=D;S.emode=i;render()};
+A.curChg=function(i,el){var D=readDraft();D.cu=el.value;D.r="";S.draft=D;render()};
+A.fillEq=function(){var els=document.querySelectorAll(".sv"),n=els.length,tot=S.emode==="pct"?100:(parseFloat(val("ea"))||0);
+  if(!(tot>0)){msg("כתוב קודם את הסכום.");return}
+  var each=Math.floor(tot*100/n)/100,left=tot;els.forEach(function(x,k){x.value=k===n-1?Math.round(left*100)/100:each;left-=each});updateRem()};
+
+/* תשלומים וסיכומים */
+A.payCopy=function(i){var x=settle(G())[i];if(!x)return;var how=pp(x.to)||"האפליקציה שלו";
+  var fb=function(){msg("העבר "+money(x.v)+" ל"+nm(x.to)+" דרך "+how+".",true)};
+  try{navigator.clipboard.writeText(String(x.v)).then(function(){msg("הסכום "+money(x.v)+" הועתק. פתח את "+how+" והעבר ל"+nm(x.to)+".",true)},fb)}catch(e){fb()}};
+A.remind=function(i){var g=G(),x=settle(g)[i];if(!x)return;
+  var t="היי "+nm(x.from)+", תזכורת ידידותית: אתה חייב ל"+nm(x.to)+" "+money(x.v)+" ב\""+g.name+"\""+(pp(x.to)?". אפשר לשלם ב-"+pp(x.to):"")+". תודה!";
+  window.open("https://wa.me/?text="+encodeURIComponent(t),"_blank")};
+A.markPaid=function(i){var x=settle(G())[i];if(!x)return;mutate(function(g){g.paid.push({id:"x"+Date.now(),from:x.from,to:x.to,v:x.v})})};
+A.undoPaid=function(i){mutate(function(g){g.paid=g.paid.filter(function(x){return x.id!==i})})};
+A.share=function(){var g=G(),t=settle(g).map(function(x){return "• "+nm(x.from)+" מעביר ל"+nm(x.to)+" "+money(x.v)+(pp(x.to)?" ("+pp(x.to)+")":"")}).join("\n");
+  window.open("https://wa.me/?text="+encodeURIComponent("סיכום חלוקת הוצאות – "+g.name+":\n"+t),"_blank")};
+
+/* ---------- 6. ייצוא והתראות ---------- */
+/* שיתוף הסיכום כתמונה */
+A.shareImg=function(){var g=G(),t=settle(g),b=net(g),F=" Heebo,Arial,sans-serif";
+  var draw=function(){var W=1080,P=64,H=410+30+(t.length||1)*92+120+g.people.length*80+130;
+    var c=document.createElement("canvas");c.width=W;c.height=H;var x=c.getContext("2d");
+    x.fillStyle="#f2f6f8";x.fillRect(0,0,W,H);
+    var gr=x.createLinearGradient(0,0,W,320);gr.addColorStop(0,"#0e7c86");gr.addColorStop(1,"#2f5fd0");x.fillStyle=gr;x.fillRect(0,0,W,320);
+    x.direction="rtl";x.textAlign="right";x.fillStyle="#fff";
+    x.font="800 72px"+F;x.fillText(g.name,W-P,170);
+    x.font="400 36px"+F;x.fillText("סיכום הוצאות · "+new Date().toLocaleDateString("he-IL"),W-P,240);
+    var y=410;x.fillStyle="#14213d";x.font="800 46px"+F;x.fillText("מי חייב למי",W-P,y);y+=30;x.font="600 42px"+F;
+    if(!t.length){y+=70;x.fillStyle="#5d6b7e";x.fillText("הכול מאוזן",W-P,y)}
+    t.forEach(function(r){y+=92;x.textAlign="right";x.fillStyle="#14213d";x.fillText(nm(r.from)+" מעביר ל"+nm(r.to),W-P,y);x.textAlign="left";x.fillStyle="#0e7c86";x.fillText(money(r.v),P,y)});
+    y+=120;x.textAlign="right";x.fillStyle="#14213d";x.font="800 46px"+F;x.fillText("יתרות",W-P,y);x.font="400 40px"+F;
+    g.people.forEach(function(p){y+=80;var v=b[p.id]||0;x.textAlign="right";x.fillStyle="#14213d";x.fillText(p.name,W-P,y);x.textAlign="left";x.fillStyle=v>=0?"#1f8a5b":"#c93f52";x.fillText((v>=0?"+":"-")+money(Math.abs(v)),P,y)});
+    x.textAlign="center";x.fillStyle="#93a3b5";x.font="600 32px"+F;x.fillText("Tabbly Split",W/2,H-50);
+    c.toBlob(function(bl){var f=new File([bl],"tabbly-summary.png",{type:"image/png"});
+      if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:g.name}).catch(function(){});
+      else{download(bl,"tabbly-summary.png");msg("התמונה נשמרה במכשיר.",true)}})};
+  if(document.fonts&&document.fonts.load)document.fonts.load("800 40px Heebo").then(draw,draw);else draw()};
+/* ייצוא ל-Excel (קובץ CSV שנפתח באקסל) */
+A.exportCsv=function(){var g=G(),rows=[["תאריך","קטגוריה","תיאור","סכום ("+SYM+")","סכום במטבע מקורי","שילם","חלוקה"]];
+  g.expenses.slice().sort(function(a,b){return(a.date||"").localeCompare(b.date||"")}).forEach(function(e){var c=CATS.find(function(k){return k[0]===e.cat});
+    rows.push([e.date||"",c?c[2]:"אחר",e.desc,e.amount,e.orig?e.orig.a+" "+e.orig.c:"",nm(e.payer),shareTxt(e)])});
+  rows.push([]);rows.push(["יתרות"]);var b=net(g);g.people.forEach(function(p){rows.push([p.name,Math.round((b[p.id]||0)*100)/100])});
+  rows.push([]);rows.push(["העברות לסגירת החשבון"]);settle(g).forEach(function(x){rows.push([nm(x.from)+" ← "+nm(x.to),x.v])});
+  var csv="\ufeff"+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
+  download(new Blob([csv],{type:"text/csv;charset=utf-8"}),(g.name.replace(/[\\\/:*?"<>|]/g,"")||"tabbly")+".csv");msg("הקובץ נשמר. אפשר לפתוח אותו באקסל.",true)};
+/* התראות על הוצאות חדשות (כשהאפליקציה פתוחה או ברקע) */
+function notify(title,body){try{if(!("Notification" in window)||Notification.permission!=="granted")return;
+  if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(function(r){r.showNotification(title,{body:body,icon:"icon-192.png",dir:"rtl",lang:"he"})}).catch(function(){new Notification(title,{body:body})});
+  else new Notification(title,{body:body})}catch(e){}}
+function checkNew(list){var next={};list.forEach(function(g){next[g.id]=g.expenses.map(function(e){return e.id});
+  if(seen&&seen[g.id]&&ls("notif")==="1")g.expenses.forEach(function(e){
+    if(seen[g.id].indexOf(e.id)<0&&e.by&&e.by!==S.user.uid){var p=g.people.find(function(x){return x.id===e.payer});notify(g.name,(p?p.name:"חבר")+" הוסיף: "+e.desc+" "+money(e.amount,symOf(gcur(g))))}})});
+  seen=next}
+A.setNotif=function(i,el){if(el.value!=="1"){ls("notif","0");render();return}
+  if(!("Notification" in window)){ls("notif","0");msg("הדפדפן הזה לא תומך בהתראות.");render();return}
+  Notification.requestPermission().then(function(p){if(p==="granted"){ls("notif","1");msg("ההתראות הופעלו.",true)}else{ls("notif","0");msg("ההתראות לא אושרו בדפדפן.")}render()})};
+
+/* הגדרות אישיות */
+A.saveName=function(){var el=document.getElementById("mn"),n=el.value.trim();if(!n){el.focus();return}ls("myname",n);updateMine(function(p){p.name=n})};
+A.setMyPay=function(i,el){ls("mypay",el.value);updateMine(function(p){p.pay=el.value})};
+A.setTheme=function(i,el){var v=el.value;ls("theme",v);if(v)document.documentElement.setAttribute("data-theme",v);else document.documentElement.removeAttribute("data-theme")};
+A.install=function(){if(!S.inst)return;S.inst.prompt();S.inst=null;render()};
+/* מחיקת חשבון: עוזב או מוחק את הקבוצות ואז מוחק את המשתמש */
+A.delAccount=function(i,b){if(armed!=="del"){armed="del";b.textContent="בטוח? כל הנתונים שלך יימחקו. לחץ שוב";return}
+  armed=null;var uid=S.user.uid,last=auth.currentUser.metadata&&auth.currentUser.metadata.lastSignInTime;
+  if(last&&Date.now()-new Date(last).getTime()>4*60*1000){msg("מטעמי אבטחה, התנתק והתחבר מחדש, ומיד אחר כך מחק את החשבון.");return}
+  Promise.all(S.groups.map(function(g){var ref=doc(db,"groups",g.id);
+    if(g.members.length<=1)return deleteDoc(ref);
+    return runTransaction(db,function(t){return t.get(ref).then(function(sn){var d=sn.data(),p=d.people.find(function(x){return x.uid===uid});if(p)delete p.uid;t.update(ref,{people:d.people,members:d.members.filter(function(m){return m!==uid})})})})}))
+  .then(function(){return deleteUser(auth.currentUser)}).then(function(){S.cur=null;S.me=false;msg("החשבון נמחק.",true)})
+  .catch(function(e){msg(e&&e.code==="auth/requires-recent-login"?"מטעמי אבטחה התחבר מחדש ואז נסה למחוק שוב.":"המחיקה נכשלה.")})};
+
+/* ---------- 7. אתחול ---------- */
 document.addEventListener("click",function(e){var b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.i,b)});
 document.addEventListener("change",function(e){var s=e.target.closest("[data-c]");if(s&&A[s.dataset.c])A[s.dataset.c](s.dataset.i,s)});
+document.addEventListener("input",function(e){if(e.target.closest&&e.target.closest(".sv,#ea,#er"))updateRem()});
+document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.closest&&e.target.closest("#le,#lp,#ln"))A.emailGo()});
+window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();S.inst=e;if(S.me)render()});
+if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 function tryJoin(id){getDoc(doc(db,"groups",id)).then(function(s){if(!s.exists()){msg("הקישור לא תקין.");return}
   var d=s.data();S.pend=null;history.replaceState(null,"",location.pathname);
   if(d.members.indexOf(S.user.uid)>-1)S.cur=id;else S.join={id:id,data:d};render()}).catch(function(){msg("הקישור לא תקין.")})}
-onAuthStateChanged(auth,function(u){S.user=u;S.ready=true;if(unsub){unsub();unsub=null}
+onAuthStateChanged(auth,function(u){S.user=u;S.ready=true;if(unsub){unsub();unsub=null}seen=null;
   if(u){unsub=onSnapshot(query(collection(db,"groups"),where("members","array-contains",u.uid)),function(sn){
-      S.groups=sn.docs.map(function(d){var x=d.data();x.id=d.id;return x}).sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0)});render()},
+      var list=sn.docs.map(function(d){var x=d.data();x.id=d.id;return x}).sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0)});
+      checkNew(list);S.groups=list;render()},
       function(){msg("לא הצלחתי לטעון את הקבוצות. בדוק את כללי האבטחה ב-Firebase.")});
     if(S.pend)tryJoin(S.pend)}else{S.groups=[];S.cur=null}
   render()});
