@@ -41,6 +41,17 @@ nav{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid 
 nav button{flex:1;background:transparent;color:var(--mute);padding:10px 4px}
 nav button[aria-selected="true"]{color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc);border-radius:0}
 .grow{flex:1;text-align:start;padding:6px 0;color:var(--ink)}.mini{width:auto;max-width:130px;padding:6px 8px;font-size:14px}.sm{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:5px 10px;font-size:14px}.sm.ok{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}h1 .ghost{font-size:24px;padding:0 6px;color:var(--ink)}
+body.login #ttl,body.login #sub{display:none}
+.hero{text-align:center;padding:36px 4px 8px}
+.logo{width:76px;height:76px;border-radius:24px;margin:0 auto 20px;display:grid;place-items:center;font-size:38px;font-weight:800;color:#fff;background:linear-gradient(135deg,#0e7c86,#2f5fd0);box-shadow:0 12px 28px rgba(14,124,134,.3)}
+.hl{font-size:32px;font-weight:800;margin:0 0 8px}
+.tag{color:var(--mute);margin:0 0 28px;font-size:17px}
+.steps{list-style:none;padding:0;margin:0 0 28px;text-align:start}
+.steps li{display:flex;gap:12px;align-items:center;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
+.steps b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-size:14px}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:999px;padding:13px 16px;font-size:16px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.gbtn:active{background:#f3f4f6}
+.fine{color:var(--mute);font-size:13px;margin-top:14px}
 .empty{text-align:center;color:var(--mute);padding:20px 8px}
 </style>
 </head>
@@ -84,11 +95,11 @@ function link(){return location.origin+location.pathname+"#join="+S.cur}
 function mutate(fn){var ref=doc(db,"groups",S.cur);
   return runTransaction(db,function(t){return t.get(ref).then(function(s){var d=s.data();fn(d);t.update(ref,{people:d.people,expenses:d.expenses,paid:d.paid})})}).catch(function(){msg("השמירה נכשלה. בדוק חיבור ונסה שוב.")})}
 function render(){
-  armed=null;
+  armed=null;document.body.classList.toggle("login",!!S.ready&&!S.user);
   var nav=document.querySelector("nav"),v=document.getElementById("view"),h1=document.getElementById("ttl"),sub=document.getElementById("sub");
   nav.style.display="none";h1.textContent="חלוקת הוצאות";
   if(!S.ready){sub.textContent="";v.innerHTML='<div class="empty">טוען...</div>';return}
-  if(!S.user){sub.textContent="חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים.";v.innerHTML='<div class="card"><p>התחבר כדי ליצור קבוצות ולהזמין חברים. הקבוצות שלך נשמרות ומסונכרנות בכל מכשיר.</p><button class="pri" data-a="login">התחברות עם Google</button></div>';return}
+  if(!S.user){sub.textContent="חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים.";v.innerHTML='<div class="hero"><div class="logo" aria-hidden="true">₪</div><h1 class="hl">חלוקת הוצאות</h1><p class="tag">חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים</p><ul class="steps"><li><b>1</b>פותחים קבוצה לטיול, לדירה או לארוחה</li><li><b>2</b>מזמינים חברים בקישור אחד בוואטסאפ</li><li><b>3</b>רואים מי חייב למי ומשלמים ב-Bit או PayBox</li></ul><button class="gbtn" data-a="login"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>המשך עם Google</button><p class="fine">בלי סיסמאות. הקבוצות שלך מסונכרנות בכל מכשיר.</p></div>';return}
   if(S.join){sub.textContent="";v.innerHTML=viewJoin();return}
   if(!S.cur||!G()){sub.textContent="קבוצה לכל טיול, דירה או ארוחה.";v.innerHTML=viewHome();return}
   nav.style.display="flex";h1.innerHTML='<button class="ghost" data-a="home" aria-label="חזרה לכל הקבוצות">→</button> '+esc(G().name);
