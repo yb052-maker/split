@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tabbly Split – חלוקת הוצאות משותפות</title>
-<meta name="description" content="Tabbly Split: חלוקת הוצאות משותפות בין חברים, שותפים ומטיילים. מי שילם, מי חייב ומי צריך להעביר למי.">
+<meta name="description" content="Tabbly Split: shared expense splitting for friends, roommates and travelers. חלוקת הוצאות משותפות.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e7c86">
 <meta name="mobile-web-app-capable" content="yes">
@@ -75,6 +75,23 @@ body.login #ttl,body.login #sub{display:none}
 .btns{display:flex;gap:8px;margin-top:10px}
 .btns .sm{flex:1;padding:10px 6px}
 input[type="date"]{min-height:44px;text-align:start}
+/* ---- שפות, סטטיסטיקה, חלון תשלום ---- */
+.langbar{display:flex;justify-content:flex-end;margin-bottom:6px}
+.langbar select{width:auto;padding:6px 10px;font-size:14px}
+.big{font-size:22px;font-weight:800}
+.st{margin-top:10px}
+.bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.tbtn{margin-inline-start:10px;background:rgba(255,255,255,.22);color:inherit;border:1px solid currentColor;border-radius:8px;padding:2px 10px;font-weight:700}
+.sheet-bg{position:fixed;inset:0;background:rgba(10,20,35,.5);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+nav button{font-size:13px;padding:10px 2px}
+.row2 label{margin-top:10px}
+.tx .row{flex-wrap:wrap}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btns .sm{flex:1;padding:10px 6px}
+input[type="date"]{min-height:44px;text-align:start}
+input[type="search"]{width:100%}
 </style>
 </head>
 <body>
@@ -84,17 +101,13 @@ input[type="date"]{min-height:44px;text-align:start}
   <div id="msg" role="alert" style="display:none;padding:10px 14px;border-radius:10px;margin-bottom:12px"></div>
   <div id="view"></div>
 </main>
-<nav role="tablist" style="display:none">
-  <button role="tab" data-a="tab" data-i="exp">הוצאות</button>
-  <button role="tab" data-a="tab" data-i="bal">מי חייב למי</button>
-  <button role="tab" data-a="tab" data-i="ppl">חברים</button>
-</nav>
+<nav role="tablist" style="display:none"></nav>
 <script type="module">
 /* =====================================================================
    Tabbly Split – חלוקת הוצאות משותפות
    מבנה הקובץ:
-   1. Firebase   2. מצב וכלי עזר   3. חישובים   4. תצוגות
-   5. פעולות     6. ייצוא והתראות  7. אתחול
+   1. Firebase   2. מצב, שפות וכלי עזר   3. חישובים   4. תצוגות
+   5. פעולות     6. ייצוא והתראות        7. תרגומים   8. אתחול
    ===================================================================== */
 
 /* ---------- 1. Firebase ---------- */
@@ -104,11 +117,13 @@ import{getFirestore,collection,doc,addDoc,getDoc,updateDoc,deleteDoc,query,where
 var app=initializeApp({apiKey:"AIzaSyAUgF8Y9HkVxphgN1lLPSSu6Olt1auqE2s",authDomain:"split-app-22924.firebaseapp.com",projectId:"split-app-22924",storageBucket:"split-app-22924.firebasestorage.app",messagingSenderId:"38684295647",appId:"1:38684295647:web:ead4725dbf31f4329e846a"});
 var auth=getAuth(app),db=getFirestore(app);
 
-/* ---------- 2. מצב וכלי עזר ---------- */
-var S={user:null,groups:[],cur:null,tab:"exp",join:null,ready:false,pend:null,me:false,mode:"in",emode:"eq",draft:{},edit:null,inst:null};
+/* ---------- 2. מצב, שפות וכלי עזר ---------- */
+var S={user:null,groups:[],cur:null,tab:"exp",join:null,ready:false,pend:null,me:false,mode:"in",emode:"eq",draft:{},edit:null,inst:null,f:{q:"",c:"",p:""},sheet:null,lastDel:null,recBusy:false};
 var PAY=["Bit","PayBox","KashCash","העברה בנקאית","מזומן"];
 var CATS=[["food","🍽️","אוכל"],["groc","🛒","קניות"],["trans","🚗","תחבורה"],["stay","🏨","לינה"],["fun","🎉","בילוי"],["bills","💡","חשבונות"],["other","📦","אחר"]];
 var CURS=[["ILS","₪","שקל"],["USD","$","דולר"],["EUR","€","אירו"],["GBP","£","פאונד"]];
+var LANGS=[["he","עברית"],["en","English"],["ar","العربية"],["ru","Русский"],["es","Español"]];
+var LOC={he:"he-IL",en:"en-US",ar:"ar-u-nu-latn",ru:"ru-RU",es:"es-ES"},LI={en:0,ar:1,ru:2,es:3},LANG="he";
 var SYM="₪",armed=null,unsub=null,seen=null,A={};
 var GSVG='<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 var hm=location.hash.match(/^#join=([A-Za-z0-9]+)$/);if(hm)S.pend=hm[1];
@@ -116,31 +131,51 @@ var hm=location.hash.match(/^#join=([A-Za-z0-9]+)$/);if(hm)S.pend=hm[1];
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return ""}}
 var th0=ls("theme");if(th0)document.documentElement.setAttribute("data-theme",th0);
 
-function msg(t,ok){var m=document.getElementById("msg");m.textContent=t;m.style.background=ok?"var(--acc)":"var(--neg)";m.style.color=ok?"var(--acc-ink)":"#fff";m.style.display="block";clearTimeout(window._mt);window._mt=setTimeout(function(){m.style.display="none"},4000)}
+/* תרגום: המפתח הוא הטקסט בעברית, {0} {1} הם פרמטרים */
+function L(s){var a=(typeof TR==="object")?TR[s]:null,o=s;if(LANG!=="he"&&a&&a[LI[LANG]])o=a[LI[LANG]];
+  for(var i=1;i<arguments.length;i++)o=o.split("{"+(i-1)+"}").join(arguments[i]);return o}
+function rtl(){return LANG==="he"||LANG==="ar"}
+function applyLang(l){LANG=l;ls("lang",l);var h=document.documentElement;h.lang=l;h.dir=rtl()?"rtl":"ltr";
+  document.title="Tabbly Split – "+L("חלוקת הוצאות משותפות");try{auth.languageCode=l}catch(e){}}
+(function(){var s=ls("lang"),n=(navigator.language||"he").slice(0,2).toLowerCase();applyLang(s&&LOC[s]?s:(LOC[n]?n:"he"))})();
+
+function msg(t,ok,act,lab){var m=document.getElementById("msg");m.textContent=t;
+  if(act){var b=document.createElement("button");b.className="tbtn";b.dataset.a=act;b.textContent=lab;m.appendChild(b)}
+  m.style.background=ok?"var(--acc)":"var(--neg)";m.style.color=ok?"var(--acc-ink)":"#fff";m.style.display="block";clearTimeout(window._mt);window._mt=setTimeout(function(){m.style.display="none"},act?7000:4000)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function symOf(c){var x=CURS.find(function(k){return k[0]===c});return x?x[1]:"₪"}
-function money(n,s){return(s||SYM)+(Math.round(n*100)/100).toLocaleString("he-IL",{maximumFractionDigits:2})}
+function money(n,s){return(s||SYM)+(Math.round(n*100)/100).toLocaleString(LOC[LANG],{maximumFractionDigits:2})}
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function fmtDate(s){if(!s)return "";var p=s.split("-");return p[2]+"."+p[1]}
+function ymd(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function nextDate(s,every,day){var p=s.split("-").map(Number);
+  if(every==="w")return ymd(new Date(p[0],p[1]-1,p[2]+7));
+  var y=p[0],m=p[1]-1+1,last=new Date(y,m+1,0).getDate();return ymd(new Date(y,m,Math.min(day||p[2],last)))}
 function val(id){var el=document.getElementById(id);return el?el.value:""}
-function catIcon(k){var c=CATS.find(function(x){return x[0]===k});return c?c[1]:"📦"}
+function catOf(k){return CATS.find(function(x){return x[0]===k})||CATS[6]}
+function catIcon(k){return catOf(k)[1]}
 function gcur(g){return g.cur||"ILS"}
 function G(){return S.groups.find(function(g){return g.id===S.cur})}
 function nm(id){var p=G().people.find(function(x){return x.id===id});return p?p.name:"?"}
 function pp(id){var p=G().people.find(function(x){return x.id===id});return p?p.pay:""}
+function payName(x){return L(x)}
 function myPay(){var x=ls("mypay");if(x)return x;
   for(var i=0;i<S.groups.length;i++){var p=S.groups[i].people.find(function(q){return q.uid===S.user.uid});if(p&&p.pay)return p.pay}return "Bit"}
-function myName(){return ls("myname")||(S.user.displayName||(S.user.email||"").split("@")[0]||"אני").split(" ")[0]}
+function myName(){return ls("myname")||(S.user.displayName||(S.user.email||"").split("@")[0]||L("אני")).split(" ")[0]}
 function link(){return location.origin+location.pathname+"#join="+S.cur}
 function download(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+function clip(text,okMsg,fbMsg){try{navigator.clipboard.writeText(text).then(function(){msg(okMsg,true)},function(){msg(fbMsg||text,true)})}catch(e){msg(fbMsg||text,true)}}
 
+/* יומן פעילות */
+function lg(g,k,x,v){g.log=g.log||[];var p=g.people.find(function(q){return q.uid===S.user.uid});
+  g.log.push({t:Date.now(),n:p?p.name:myName(),k:k,x:x||"",v:v||0});if(g.log.length>80)g.log=g.log.slice(-80)}
 /* שמירת שינוי בקבוצה הנוכחית בצורה בטוחה לכתיבה במקביל */
 function mutate(fn){var ref=doc(db,"groups",S.cur);
-  return runTransaction(db,function(t){return t.get(ref).then(function(s){var d=s.data();fn(d);t.update(ref,{people:d.people,expenses:d.expenses,paid:d.paid,rates:d.rates||{}})})}).catch(function(){msg("השמירה נכשלה. בדוק חיבור ונסה שוב.")})}
+  return runTransaction(db,function(t){return t.get(ref).then(function(s){var d=s.data();d.log=d.log||[];d.rec=d.rec||[];fn(d);t.update(ref,{people:d.people,expenses:d.expenses,paid:d.paid,rates:d.rates||{},log:d.log,rec:d.rec})})}).catch(function(){msg(L("השמירה נכשלה. בדוק חיבור ונסה שוב."))})}
 /* עדכון הפרטים שלי בכל הקבוצות */
 function updateMine(fn){return Promise.all(S.groups.map(function(g){var ref=doc(db,"groups",g.id);
   return runTransaction(db,function(t){return t.get(ref).then(function(sn){var d=sn.data(),p=d.people.find(function(x){return x.uid===S.user.uid});if(p){fn(p);t.update(ref,{people:d.people})}})})}))
-  .then(function(){msg("נשמר.",true)}).catch(function(){msg("השמירה נכשלה. נסה שוב.")})}
+  .then(function(){msg(L("נשמר."),true)}).catch(function(){msg(L("השמירה נכשלה. נסה שוב."))})}
 
 /* ---------- 3. חישובים ---------- */
 function owes(e){var o={};
@@ -156,133 +191,189 @@ function settle(g){var b=net(g),d=[],c=[];
   while(i<d.length&&j<c.length){var m=Math.min(d[i].v,c[j].v);out.push({from:d[i].id,to:c[j].id,v:Math.round(m*100)/100});d[i].v-=m;c[j].v-=m;if(d[i].v<0.01)i++;if(c[j].v<0.01)j++}
   return out}
 function myNet(g){var p=g.people.find(function(x){return x.uid===S.user.uid});return p?(net(g)[p.id]||0):0}
-function shareTxt(e){if(e.mode==="pct"||e.mode==="amt")return Object.keys(e.shares).map(function(id){return nm(id)+" "+(e.mode==="pct"?e.shares[id]+"%":money(e.shares[id]))}).join(", ");return "חלוקה בין "+e.split.length}
+function shareTxt(e){if(e.mode==="pct"||e.mode==="amt")return Object.keys(e.shares).map(function(id){return nm(id)+" "+(e.mode==="pct"?e.shares[id]+"%":money(e.shares[id]))}).join(", ");return L("חלוקה בין {0}",e.split.length)}
+/* סטטיסטיקות */
+function stats(g){var tot=0,cat={},paid={},share={},mon={};
+  g.expenses.forEach(function(e){tot+=e.amount;cat[e.cat||"other"]=(cat[e.cat||"other"]||0)+e.amount;paid[e.payer]=(paid[e.payer]||0)+e.amount;
+    var o=owes(e);Object.keys(o).forEach(function(id){share[id]=(share[id]||0)+o[id]});var m=(e.date||"").slice(0,7);if(m)mon[m]=(mon[m]||0)+e.amount});
+  return{tot:tot,n:g.expenses.length,cat:cat,paid:paid,share:share,mon:mon}}
+/* הוצאות חוזרות שהגיע זמנן */
+function dueRec(g){var d=today();return(g.rec||[]).some(function(r){return r.next<=d})}
+function runRec(d){var td=today();(d.rec||[]).forEach(function(r){var n=0;
+  while(r.next<=td&&n<24){var e={id:"e"+Date.now()+"_"+n+Math.floor(Math.random()*999),desc:r.desc,amount:r.amount,payer:r.payer,split:r.split,date:r.next,cat:r.cat,by:r.by,auto:true};
+    if(r.shares){e.mode=r.mode;e.shares=r.shares}if(r.orig)e.orig=r.orig;d.expenses.push(e);
+    d.log=d.log||[];d.log.push({t:Date.now(),n:"",k:"auto",x:r.desc,v:r.amount});if(d.log.length>80)d.log=d.log.slice(-80);
+    r.next=nextDate(r.next,r.every,r.day);n++}})}
 
 /* ---------- 4. תצוגות ---------- */
+function langSel(id){return '<select id="'+id+'" data-c="setLang" aria-label="Language">'+LANGS.map(function(x){return '<option value="'+x[0]+'"'+(LANG===x[0]?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select>'}
+function back(){return rtl()?"→":"←"}
 function render(){
   armed=null;
   document.body.classList.toggle("login",!!S.ready&&(!S.user||!S.user.emailVerified));
   var nav=document.querySelector("nav"),v=document.getElementById("view"),h1=document.getElementById("ttl"),sub=document.getElementById("sub");
   nav.style.display="none";h1.textContent="Tabbly Split";
-  if(!S.ready){sub.textContent="";v.innerHTML='<div class="empty">טוען...</div>';return}
-  if(!S.user){sub.textContent="חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים.";v.innerHTML=viewLogin();return}
+  if(!S.ready){sub.textContent="";v.innerHTML='<div class="empty">'+L("טוען...")+'</div>';return}
+  if(!S.user){sub.textContent="";v.innerHTML=viewLogin();return}
   if(!S.user.emailVerified){sub.textContent="";v.innerHTML=viewVerify();return}
   if(S.join){sub.textContent="";v.innerHTML=viewJoin();return}
-  if(S.me){h1.innerHTML='<button class="ghost" data-a="home" aria-label="חזרה">→</button> החשבון שלי';sub.textContent="";v.innerHTML=viewMe();return}
-  if(!S.cur||!G()){SYM="₪";sub.textContent="קבוצה לכל טיול, דירה או ארוחה.";v.innerHTML=viewHome();return}
-  SYM=symOf(gcur(G()));
-  nav.style.display="flex";h1.innerHTML='<button class="ghost" data-a="home" aria-label="חזרה לכל הקבוצות">→</button> '+esc(G().name);
-  sub.textContent="מי שילם, מי חייב, ומי צריך להעביר למי.";
-  document.querySelectorAll("nav button").forEach(function(b){b.setAttribute("aria-selected",b.dataset.i===S.tab)});
-  v.innerHTML=S.tab==="ppl"?viewPeople():S.tab==="exp"?viewExp():viewBal();
+  if(S.me){h1.innerHTML='<button class="ghost" data-a="home" aria-label="'+L("חזרה")+'">'+back()+'</button> '+L("החשבון שלי");sub.textContent="";v.innerHTML=viewMe();return}
+  if(!S.cur||!G()){SYM="₪";sub.textContent=L("קבוצה לכל טיול, דירה או ארוחה.");v.innerHTML=viewHome();return}
+  var g=G();SYM=symOf(gcur(g));
+  nav.style.display="flex";
+  nav.innerHTML=[["exp","הוצאות"],["bal","יתרות"],["stats","סטטיסטיקה"],["log","פעילות"],["ppl","חברים"]].map(function(x){return '<button role="tab" data-a="tab" data-i="'+x[0]+'" aria-selected="'+(S.tab===x[0])+'">'+L(x[1])+'</button>'}).join("");
+  h1.innerHTML='<button class="ghost" data-a="home" aria-label="'+L("חזרה לכל הקבוצות")+'">'+back()+'</button> '+esc(g.name);
+  sub.textContent=L("מי שילם, מי חייב, ומי צריך להעביר למי.");
+  v.innerHTML=S.tab==="ppl"?viewPeople():S.tab==="exp"?viewExp():S.tab==="bal"?viewBal():S.tab==="stats"?viewStats():viewLog();
   updateRem();
+  if(dueRec(g)&&!S.recBusy){S.recBusy=true;mutate(runRec).then(function(){S.recBusy=false},function(){S.recBusy=false})}
 }
 function loginForm(){var up=S.mode==="up";
-  return '<div class="card" style="text-align:start">'+(up?'<label for="ln">שם</label><input id="ln" autocomplete="name" maxlength="30">':'')+
-  '<label for="le">אימייל</label><input id="le" type="email" autocomplete="email" dir="ltr" inputmode="email">'+
-  '<label for="lp">סיסמה</label><input id="lp" type="password" autocomplete="'+(up?"new-password":"current-password")+'" dir="ltr">'+
-  '<button class="pri" data-a="emailGo">'+(up?"צור חשבון":"התחבר")+'</button>'+
-  '<div class="row" style="margin-top:10px"><button class="ghost" data-a="toggleMode">'+(up?"יש לי כבר חשבון":"אין חשבון? הירשם")+'</button>'+(up?'':'<button class="ghost" data-a="forgot">שכחתי סיסמה</button>')+'</div></div>'}
+  return '<div class="card" style="text-align:start">'+(up?'<label for="ln">'+L("שם")+'</label><input id="ln" autocomplete="name" maxlength="30">':'')+
+  '<label for="le">'+L("אימייל")+'</label><input id="le" type="email" autocomplete="email" dir="ltr" inputmode="email">'+
+  '<label for="lp">'+L("סיסמה")+'</label><input id="lp" type="password" autocomplete="'+(up?"new-password":"current-password")+'" dir="ltr">'+
+  '<button class="pri" data-a="emailGo">'+(up?L("צור חשבון"):L("התחבר"))+'</button>'+
+  '<div class="row" style="margin-top:10px"><button class="ghost" data-a="toggleMode">'+(up?L("יש לי כבר חשבון"):L("אין חשבון? הירשם"))+'</button>'+(up?'':'<button class="ghost" data-a="forgot">'+L("שכחתי סיסמה")+'</button>')+'</div></div>'}
 function viewLogin(){
-  return '<div class="hero"><div class="logo" aria-hidden="true">₪</div><h1 class="hl">Tabbly Split</h1><p class="sub2">חלוקת הוצאות משותפות</p><p class="tag">חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים</p>'+
-  '<ul class="steps"><li><b>1</b>פותחים קבוצה לטיול, לדירה או לארוחה</li><li><b>2</b>מזמינים חברים בקישור אחד בוואטסאפ</li><li><b>3</b>רואים מי חייב למי ומשלמים ב-Bit או PayBox</li></ul>'+
-  '<button class="gbtn" data-a="login">'+GSVG+'המשך עם Google</button><div class="or"><span>או עם אימייל</span></div>'+loginForm()+'<p class="fine">הקבוצות שלך מסונכרנות בכל מכשיר.</p></div>'}
+  return '<div class="hero"><div class="langbar">'+langSel("ll")+'</div><div class="logo" aria-hidden="true">₪</div><h1 class="hl">Tabbly Split</h1><p class="sub2">'+L("חלוקת הוצאות משותפות")+'</p><p class="tag">'+L("חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים")+'</p>'+
+  '<ul class="steps"><li><b>1</b>'+L("פותחים קבוצה לטיול, לדירה או לארוחה")+'</li><li><b>2</b>'+L("מזמינים חברים בקישור אחד בוואטסאפ")+'</li><li><b>3</b>'+L("רואים מי חייב למי ומשלמים ב-Bit או PayBox")+'</li></ul>'+
+  '<button class="gbtn" data-a="login">'+GSVG+L("המשך עם Google")+'</button><div class="or"><span>'+L("או עם אימייל")+'</span></div>'+loginForm()+'<p class="fine">'+L("הקבוצות שלך מסונכרנות בכל מכשיר.")+'</p></div>'}
 function viewVerify(){
-  return '<div class="hero"><div class="logo" aria-hidden="true">✉</div><h1 class="hl">אמת את האימייל</h1><p class="tag">שלחנו קישור אימות ל-<b dir="ltr">'+esc(S.user.email||"")+'</b>. לחץ עליו וחזור לכאן. בדוק גם בתיקיית הספאם.</p><button class="pri" data-a="checkVerified">אימתתי, המשך</button><div class="row" style="margin-top:12px;justify-content:center"><button class="ghost" data-a="resendVerify">שלח שוב</button><button class="ghost" data-a="logout">התנתק</button></div></div>'}
+  return '<div class="hero"><div class="logo" aria-hidden="true">✉</div><h1 class="hl">'+L("אמת את האימייל")+'</h1><p class="tag">'+L("שלחנו קישור אימות ל-{0}. לחץ עליו וחזור לכאן. בדוק גם בתיקיית הספאם.","<b dir=\"ltr\">"+esc(S.user.email||"")+"</b>")+'</p><button class="pri" data-a="checkVerified">'+L("אימתתי, המשך")+'</button><div class="row" style="margin-top:12px;justify-content:center"><button class="ghost" data-a="resendVerify">'+L("שלח שוב")+'</button><button class="ghost" data-a="logout">'+L("התנתק")+'</button></div></div>'}
 function viewJoin(){var d=S.join.data;
-  return '<div class="card"><strong>הוזמנת להצטרף ל'+esc(d.name)+'</strong><label for="jw">מי אתה ברשימה?</label><select id="jw">'+d.people.filter(function(p){return!p.uid}).map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+'</option>'}).join("")+'<option value="__new">אני לא ברשימה</option></select>'+
-  '<label for="jn">השם שלך (אם לא ברשימה)</label><input id="jn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="doJoin">הצטרף</button></div>'}
+  return '<div class="card"><strong>'+L("הוזמנת להצטרף ל{0}",esc(d.name))+'</strong><label for="jw">'+L("מי אתה ברשימה?")+'</label><select id="jw">'+d.people.filter(function(p){return!p.uid}).map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+'</option>'}).join("")+'<option value="__new">'+L("אני לא ברשימה")+'</option></select>'+
+  '<label for="jn">'+L("השם שלך (אם לא ברשימה)")+'</label><input id="jn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="doJoin">'+L("הצטרף")+'</button></div>'}
 
 function viewHome(){
   var up={},dn={};
   S.groups.forEach(function(g){var v=myNet(g),s=symOf(gcur(g));if(v>0.01)up[s]=(up[s]||0)+v;else if(v<-0.01)dn[s]=(dn[s]||0)-v});
   var sum=function(o){var k=Object.keys(o);return k.length?k.map(function(s){return money(o[s],s)}).join(" · "):money(0,"₪")};
-  var h='<div class="card"><div class="row"><strong>שלום '+esc(myName())+'</strong><button class="sm" data-a="me">⚙ החשבון שלי</button></div>';
-  if(S.groups.length)h+='<div class="row" style="margin-top:8px"><div><div class="mute">חייבים לך</div><strong class="pos">'+sum(up)+'</strong></div><div><div class="mute">אתה חייב</div><strong class="neg">'+sum(dn)+'</strong></div></div>';
-  h+='</div><div class="card"><label for="gn">קבוצה חדשה</label><input id="gn" placeholder="למשל: טיול לאילת" maxlength="40"><button class="pri" data-a="addGroup">צור קבוצה</button></div>';
-  if(!S.groups.length)return h+'<div class="empty">עוד אין קבוצות. צור את הראשונה למעלה, או פתח קישור הזמנה מחבר.</div>';
+  var h='<div class="card"><div class="row"><strong>'+L("שלום {0}",esc(myName()))+'</strong><button class="sm" data-a="me">⚙ '+L("החשבון שלי")+'</button></div>';
+  if(S.groups.length)h+='<div class="row" style="margin-top:8px"><div><div class="mute">'+L("חייבים לך")+'</div><strong class="pos">'+sum(up)+'</strong></div><div><div class="mute">'+L("אתה חייב")+'</div><strong class="neg">'+sum(dn)+'</strong></div></div>';
+  h+='</div><div class="card"><label for="gn">'+L("קבוצה חדשה")+'</label><input id="gn" placeholder="'+L("למשל: טיול לאילת")+'" maxlength="40"><button class="pri" data-a="addGroup">'+L("צור קבוצה")+'</button></div>';
+  if(!S.groups.length)return h+'<div class="empty">'+L("עוד אין קבוצות. צור את הראשונה למעלה, או פתח קישור הזמנה מחבר.")+'</div>';
   h+='<div class="card">';
-  S.groups.forEach(function(g){var v=myNet(g),s=symOf(gcur(g)),t=v>0.01?'<span class="pos">חייבים לך '+money(v,s)+'</span>':v<-0.01?'<span class="neg">אתה חייב '+money(-v,s)+'</span>':'מאוזן';
-    h+='<div class="row exp"><button class="ghost grow" data-a="open" data-i="'+g.id+'"><strong>'+esc(g.name)+'</strong><br><span class="mute">'+g.people.length+' חברים. '+t+'</span></button><button class="ghost" data-a="delGroup" data-i="'+g.id+'">מחק</button></div>'});
+  S.groups.forEach(function(g){var v=myNet(g),s=symOf(gcur(g)),x=v>0.01?'<span class="pos">'+L("חייבים לך {0}",money(v,s))+'</span>':v<-0.01?'<span class="neg">'+L("אתה חייב {0}",money(-v,s))+'</span>':L("מאוזן");
+    h+='<div class="row exp"><button class="ghost grow" data-a="open" data-i="'+g.id+'"><strong>'+esc(g.name)+'</strong><br><span class="mute">'+L("{0} חברים",g.people.length)+' · '+x+'</span></button><button class="ghost" data-a="delGroup" data-i="'+g.id+'">'+L("מחק")+'</button></div>'});
   return h+'</div>'}
 
 function viewMe(){var u=S.user,th=ls("theme"),pay=myPay(),nf=ls("notif")==="1"&&("Notification" in window)&&Notification.permission==="granted";
   return '<div class="card me-h">'+(u.photoURL?'<img class="avatar" referrerpolicy="no-referrer" src="'+esc(u.photoURL)+'" alt="">':'<div class="avatar"></div>')+'<div><strong>'+esc(u.displayName||myName())+'</strong><div class="mute">'+esc(u.email||"")+'</div></div></div>'+
-  '<div class="card"><label for="mn">השם שלי בקבוצות</label><input id="mn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="saveName">שמור שם</button></div>'+
-  '<div class="card"><label for="mp">איך אני מעדיף לקבל כסף?</label><select id="mp" data-c="setMyPay">'+PAY.map(function(x){return '<option'+(x===pay?" selected":"")+'>'+x+'</option>'}).join("")+'</select><p class="mute">מתעדכן בכל הקבוצות שלך.</p></div>'+
-  '<div class="card"><label for="mt">מראה</label><select id="mt" data-c="setTheme"><option value=""'+(th===""?" selected":"")+'>אוטומטי</option><option value="light"'+(th==="light"?" selected":"")+'>בהיר</option><option value="dark"'+(th==="dark"?" selected":"")+'>כהה</option></select></div>'+
-  '<div class="card"><label for="mf">התראות כשחבר מוסיף הוצאה</label><select id="mf" data-c="setNotif"><option value="0"'+(nf?"":" selected")+'>כבוי</option><option value="1"'+(nf?" selected":"")+'>פעיל</option></select><p class="mute">ההתראות מופיעות כשהאפליקציה פתוחה או פועלת ברקע. התראות כשהאפליקציה סגורה לגמרי דורשות שרת ועדיין לא נתמכות.</p></div>'+
+  '<div class="card"><label for="ml">'+L("שפה")+'</label>'+langSel("ml")+'</div>'+
+  '<div class="card"><label for="mn">'+L("השם שלי בקבוצות")+'</label><input id="mn" maxlength="30" value="'+esc(myName())+'"><button class="pri" data-a="saveName">'+L("שמור שם")+'</button></div>'+
+  '<div class="card"><label for="mp">'+L("איך אני מעדיף לקבל כסף?")+'</label><select id="mp" data-c="setMyPay">'+PAY.map(function(x){return '<option value="'+x+'"'+(x===pay?" selected":"")+'>'+payName(x)+'</option>'}).join("")+'</select><p class="mute">'+L("מתעדכן בכל הקבוצות שלך.")+'</p></div>'+
+  '<div class="card"><label for="mph">'+L("טלפון לקבלת תשלום (אופציונלי)")+'</label><input id="mph" type="tel" dir="ltr" inputmode="tel" maxlength="20" value="'+esc(ls("myphone"))+'"><p class="mute">'+L("הטלפון יוצג רק לחברים בקבוצות שלך, כדי שיוכלו לשלוח לך כסף ב-Bit או ב-PayBox.")+'</p><button class="pri" data-a="savePhone">'+L("שמור טלפון")+'</button></div>'+
+  '<div class="card"><label for="mt">'+L("מראה")+'</label><select id="mt" data-c="setTheme"><option value=""'+(th===""?" selected":"")+'>'+L("אוטומטי")+'</option><option value="light"'+(th==="light"?" selected":"")+'>'+L("בהיר")+'</option><option value="dark"'+(th==="dark"?" selected":"")+'>'+L("כהה")+'</option></select></div>'+
+  '<div class="card"><label for="mf">'+L("התראות כשחבר מוסיף הוצאה")+'</label><select id="mf" data-c="setNotif"><option value="0"'+(nf?"":" selected")+'>'+L("כבוי")+'</option><option value="1"'+(nf?" selected":"")+'>'+L("פעיל")+'</option></select><p class="mute">'+L("ההתראות מופיעות כשהאפליקציה פתוחה או פועלת ברקע. התראות כשהאפליקציה סגורה לגמרי דורשות שרת ועדיין לא נתמכות.")+'</p></div>'+
   installCard()+
-  '<button class="out" data-a="logout">התנתק</button><button class="out" style="margin-top:10px;opacity:.8" data-a="delAccount">מחק את החשבון שלי</button>'}
+  '<button class="out" data-a="logout">'+L("התנתק")+'</button><button class="out" style="margin-top:10px;opacity:.8" data-a="delAccount">'+L("מחק את החשבון שלי")+'</button>'}
 function installCard(){if(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)return "";
-  if(S.inst)return '<div class="card"><strong>התקנה כאפליקציה</strong><p class="mute">אייקון על מסך הבית ופתיחה במסך מלא.</p><button class="pri" data-a="install">התקן</button></div>';
-  return '<div class="card"><strong>התקנה כאפליקציה</strong><p class="mute">בכרום: תפריט ⋮ ואז "הוספה למסך הבית". באייפון (ספארי): כפתור שיתוף ואז "הוסף למסך הבית".</p></div>'}
+  if(S.inst)return '<div class="card"><strong>'+L("התקנה כאפליקציה")+'</strong><p class="mute">'+L("אייקון על מסך הבית ופתיחה במסך מלא.")+'</p><button class="pri" data-a="install">'+L("התקן")+'</button></div>';
+  return '<div class="card"><strong>'+L("התקנה כאפליקציה")+'</strong><p class="mute">'+L("בכרום: תפריט ⋮ ואז הוספה למסך הבית. באייפון (ספארי): כפתור שיתוף ואז הוסף למסך הבית.")+'</p></div>'}
 
 function viewPeople(){var g=G();
-  var h='<div class="card"><strong>הזמן חברים</strong><p class="mute">שלח את הקישור. מי שנכנס אליו מתחבר ומצטרף לקבוצה.</p><button class="pri" data-a="invite">שלח קישור בוואטסאפ</button><button class="sm" style="margin-top:8px" data-a="copyLink">העתק קישור</button></div>';
-  h+='<div class="card"><label for="pn">הוספת חבר ידנית (בלי אפליקציה)</label><input id="pn" placeholder="שם" maxlength="30"><label for="pa">איך הוא מעדיף לקבל כסף?</label><select id="pa">'+PAY.map(function(x){return '<option>'+x+'</option>'}).join("")+'</select><button class="pri" data-a="addPerson">הוסף</button></div><div class="card">';
-  g.people.forEach(function(p){h+='<div class="row exp"><span>'+esc(p.name)+(p.uid===S.user.uid?' <span class="mute">(אתה)</span>':'')+'</span><select class="mini" data-c="setPay" data-i="'+p.id+'" aria-label="אפליקציית תשלום של '+esc(p.name)+'">'+PAY.map(function(x){return '<option'+(x===p.pay?" selected":"")+'>'+x+'</option>'}).join("")+'</select><button class="ghost" data-a="delPerson" data-i="'+p.id+'">הסר</button></div>'});
+  var h='<div class="card"><strong>'+L("הזמן חברים")+'</strong><p class="mute">'+L("שלח את הקישור. מי שנכנס אליו מתחבר ומצטרף לקבוצה.")+'</p><button class="pri" data-a="invite">'+L("שלח קישור בוואטסאפ")+'</button><button class="sm" style="margin-top:8px" data-a="copyLink">'+L("העתק קישור")+'</button></div>';
+  h+='<div class="card"><label for="pn">'+L("הוספת חבר ידנית (בלי אפליקציה)")+'</label><input id="pn" placeholder="'+L("שם")+'" maxlength="30"><label for="pa">'+L("איך הוא מעדיף לקבל כסף?")+'</label><select id="pa">'+PAY.map(function(x){return '<option value="'+x+'">'+payName(x)+'</option>'}).join("")+'</select><label for="pph">'+L("טלפון (אופציונלי)")+'</label><input id="pph" type="tel" dir="ltr" inputmode="tel" maxlength="20"><button class="pri" data-a="addPerson">'+L("הוסף")+'</button></div><div class="card">';
+  g.people.forEach(function(p){h+='<div class="row exp"><span>'+esc(p.name)+(p.uid===S.user.uid?' <span class="mute">('+L("אתה")+')</span>':'')+'</span><select class="mini" data-c="setPay" data-i="'+p.id+'" aria-label="'+esc(p.name)+'">'+PAY.map(function(x){return '<option value="'+x+'"'+(x===p.pay?" selected":"")+'>'+payName(x)+'</option>'}).join("")+'</select><button class="ghost" data-a="delPerson" data-i="'+p.id+'">'+L("הסר")+'</button></div>'});
   return h+'</div>'+groupCard()}
 function groupCard(){var g=G();
-  return '<div class="card"><strong>הגדרות קבוצה</strong><label for="gr">שם הקבוצה</label><input id="gr" maxlength="40" value="'+esc(g.name)+'"><button class="sm" style="margin-top:8px;padding:8px 14px" data-a="renameGroup">שמור שם</button>'+
-  '<label for="gc">מטבע הקבוצה</label><select id="gc" data-c="setGroupCur">'+CURS.map(function(c){return '<option value="'+c[0]+'"'+(gcur(g)===c[0]?" selected":"")+'>'+c[1]+" "+c[2]+'</option>'}).join("")+'</select><p class="mute">משנה רק את הסימן המוצג, לא ממיר סכומים קיימים.</p>'+
-  '<div style="margin-top:12px"><button class="out" data-a="leaveGroup">עזוב קבוצה</button></div></div>'}
+  return '<div class="card"><strong>'+L("הגדרות קבוצה")+'</strong><label for="gr">'+L("שם הקבוצה")+'</label><input id="gr" maxlength="40" value="'+esc(g.name)+'"><button class="sm" style="margin-top:8px;padding:8px 14px" data-a="renameGroup">'+L("שמור שם")+'</button>'+
+  '<label for="gc">'+L("מטבע הקבוצה")+'</label><select id="gc" data-c="setGroupCur">'+CURS.map(function(c){return '<option value="'+c[0]+'"'+(gcur(g)===c[0]?" selected":"")+'>'+c[1]+" "+L(c[2])+'</option>'}).join("")+'</select><p class="mute">'+L("משנה רק את הסימן המוצג, לא ממיר סכומים קיימים.")+'</p>'+
+  '<div style="margin-top:12px"><button class="out" data-a="leaveGroup">'+L("עזוב קבוצה")+'</button></div></div>'}
 
-function splitSection(g){var m=S.emode,D=S.draft,h='<label>איך לחלק?</label><div class="seg">'+[["eq","שווה בשווה"],["pct","באחוזים"],["amt","בסכומים"]].map(function(x){return '<button type="button" class="'+(m===x[0]?"on":"")+'" data-a="emode" data-i="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>';
-  if(m==="eq")return h+'<label>מי משתתף בחלוקה?</label><div class="chips">'+g.people.map(function(p){return '<label class="chip"><input type="checkbox" class="sp" value="'+p.id+'"'+((!D.sp||D.sp.indexOf(p.id)>-1)?" checked":"")+'>'+esc(p.name)+'</label>'}).join("")+'</div>';
+function splitSection(g){var m=S.emode,D=S.draft,h='<label>'+L("איך לחלק?")+'</label><div class="seg">'+[["eq","שווה בשווה"],["pct","באחוזים"],["amt","בסכומים"]].map(function(x){return '<button type="button" class="'+(m===x[0]?"on":"")+'" data-a="emode" data-i="'+x[0]+'">'+L(x[1])+'</button>'}).join("")+'</div>';
+  if(m==="eq")return h+'<label>'+L("מי משתתף בחלוקה?")+'</label><div class="chips">'+g.people.map(function(p){return '<label class="chip"><input type="checkbox" class="sp" value="'+p.id+'"'+((!D.sp||D.sp.indexOf(p.id)>-1)?" checked":"")+'>'+esc(p.name)+'</label>'}).join("")+'</div>';
   var u=m==="pct"?"%":symOf(D.cu||gcur(g));
   h+='<div>'+g.people.map(function(p){var v=(D.sh&&D.sh[p.id]!==undefined)?D.sh[p.id]:"";return '<div class="row sh"><span>'+esc(p.name)+'</span><span class="shin"><input class="sv" data-id="'+p.id+'" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="'+esc(v)+'"><b>'+u+'</b></span></div>'}).join("")+'</div>';
-  return h+'<div class="row" style="margin-top:6px"><span id="rem" class="mute"></span><button type="button" class="sm" data-a="fillEq">חלק שווה</button></div>'}
+  return h+'<div class="row" style="margin-top:6px"><span id="rem" class="mute"></span><button type="button" class="sm" data-a="fillEq">'+L("חלק שווה")+'</button></div>'}
+function expRow(e){return '<div class="exp"><div class="row"><strong>'+catIcon(e.cat)+" "+(e.auto?"🔁 ":"")+esc(e.desc)+'</strong><span class="amt">'+money(e.amount)+'</span></div>'+
+  '<div class="row"><span class="mute">'+(e.date?fmtDate(e.date)+" · ":"")+L("{0} שילם",esc(nm(e.payer)))+' · '+esc(shareTxt(e))+(e.orig?' · '+money(e.orig.a,symOf(e.orig.c)):'')+'</span><span style="white-space:nowrap"><button class="ghost" data-a="editExp" data-i="'+e.id+'">'+L("ערוך")+'</button><button class="ghost" data-a="delExp" data-i="'+e.id+'">'+L("מחק")+'</button></span></div></div>'}
+function listHtml(g){var f=S.f,q=f.q.trim().toLowerCase();
+  var arr=g.expenses.filter(function(e){if(f.c&&e.cat!==f.c)return false;if(f.p&&e.payer!==f.p)return false;if(q&&(e.desc+" "+nm(e.payer)).toLowerCase().indexOf(q)<0)return false;return true})
+    .sort(function(a,b){return(b.date||"").localeCompare(a.date||"")||(b.id<a.id?-1:b.id>a.id?1:0)});
+  return arr.length?arr.map(expRow).join(""):'<div class="empty">'+L("לא נמצאו הוצאות.")+'</div>'}
+function recCard(g){if(!(g.rec||[]).length)return "";
+  return '<div class="card"><strong>'+L("הוצאות חוזרות")+'</strong>'+g.rec.map(function(r){return '<div class="row exp"><span>'+catIcon(r.cat)+" "+esc(r.desc)+' <span class="mute">· '+money(r.amount)+' · '+(r.every==="w"?L("כל שבוע"):L("כל חודש"))+' · '+L("הבאה: {0}",fmtDate(r.next))+'</span></span><button class="ghost" data-a="delRec" data-i="'+r.id+'">'+L("מחק")+'</button></div>'}).join("")+'</div>'}
 function viewExp(){var g=G(),D=S.draft,gc=gcur(g),ed=S.edit?g.expenses.find(function(e){return e.id===S.edit}):null;
   if(S.edit&&!ed){S.edit=null;D=S.draft={}}
-  if(g.people.length<2)return '<div class="empty">צריך לפחות שני אנשים. הזמן חבר בלשונית חברים.</div>';
+  if(g.people.length<2)return '<div class="empty">'+L("צריך לפחות שני אנשים. הזמן חבר בלשונית חברים.")+'</div>';
   var cu=D.cu||gc,foreign=cu!==gc,rate=D.r||(g.rates&&g.rates[cu])||"";
-  var h='<div class="card">'+(ed?'<div class="row"><strong>עריכת הוצאה</strong><button class="ghost" data-a="cancelEdit">ביטול</button></div>':'')+
-  '<label for="ed">על מה שילמו?</label><input id="ed" placeholder="למשל: ארוחת ערב" maxlength="60" value="'+esc(D.d||"")+'">'+
-  '<div class="row2"><div><label for="ea">כמה?</label><input id="ea" type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(D.a||"")+'"></div>'+
-  '<div><label for="ecu">מטבע</label><select id="ecu" data-c="curChg">'+CURS.map(function(c){return '<option value="'+c[0]+'"'+(cu===c[0]?" selected":"")+'>'+c[1]+" "+c[2]+'</option>'}).join("")+'</select></div></div>'+
-  (foreign?'<label for="er">שער: 1 '+symOf(cu)+' = כמה '+symOf(gc)+'?</label><input id="er" type="number" inputmode="decimal" min="0" step="0.0001" value="'+esc(rate)+'"><div class="mute" id="conv"></div>':'')+
-  '<label for="ep">מי שילם?</label><select id="ep">'+g.people.map(function(p){return '<option value="'+p.id+'"'+((D.p?D.p===p.id:p.uid===S.user.uid)?" selected":"")+'>'+esc(p.name)+'</option>'}).join("")+'</select>'+
-  '<div class="row2"><div><label for="edt">תאריך</label><input id="edt" type="date" value="'+esc(D.dt||today())+'"></div><div><label for="ec">קטגוריה</label><select id="ec">'+CATS.map(function(c){return '<option value="'+c[0]+'"'+((D.c||"food")===c[0]?" selected":"")+'>'+c[1]+" "+c[2]+'</option>'}).join("")+'</select></div></div>'+
+  var h='<div class="card">'+(ed?'<div class="row"><strong>'+L("עריכת הוצאה")+'</strong><button class="ghost" data-a="cancelEdit">'+L("ביטול")+'</button></div>':'')+
+  '<label for="ed">'+L("על מה שילמו?")+'</label><input id="ed" placeholder="'+L("למשל: ארוחת ערב")+'" maxlength="60" value="'+esc(D.d||"")+'">'+
+  '<div class="row2"><div><label for="ea">'+L("כמה?")+'</label><input id="ea" type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(D.a||"")+'"></div>'+
+  '<div><label for="ecu">'+L("מטבע")+'</label><select id="ecu" data-c="curChg">'+CURS.map(function(c){return '<option value="'+c[0]+'"'+(cu===c[0]?" selected":"")+'>'+c[1]+" "+L(c[2])+'</option>'}).join("")+'</select></div></div>'+
+  (foreign?'<label for="er">'+L("שער: 1 {0} = כמה {1}?",symOf(cu),symOf(gc))+'</label><input id="er" type="number" inputmode="decimal" min="0" step="0.0001" value="'+esc(rate)+'"><div class="mute" id="conv"></div>':'')+
+  '<label for="ep">'+L("מי שילם?")+'</label><select id="ep">'+g.people.map(function(p){return '<option value="'+p.id+'"'+((D.p?D.p===p.id:p.uid===S.user.uid)?" selected":"")+'>'+esc(p.name)+'</option>'}).join("")+'</select>'+
+  '<div class="row2"><div><label for="edt">'+L("תאריך")+'</label><input id="edt" type="date" value="'+esc(D.dt||today())+'"></div><div><label for="ec">'+L("קטגוריה")+'</label><select id="ec">'+CATS.map(function(c){return '<option value="'+c[0]+'"'+((D.c||"food")===c[0]?" selected":"")+'>'+c[1]+" "+L(c[2])+'</option>'}).join("")+'</select></div></div>'+
   splitSection(g)+
-  '<button class="pri" data-a="addExp">'+(ed?"שמור שינויים":"שמור הוצאה")+'</button></div>';
-  if(!g.expenses.length)return h+'<div class="empty">עוד אין הוצאות. הוסף את הראשונה למעלה.</div>';
-  h+='<div class="card">';
-  g.expenses.slice().sort(function(a,b){return(b.date||"").localeCompare(a.date||"")||(b.id<a.id?-1:b.id>a.id?1:0)}).forEach(function(e){
-    h+='<div class="exp"><div class="row"><strong>'+catIcon(e.cat)+" "+esc(e.desc)+'</strong><span class="amt">'+money(e.amount)+'</span></div>'+
-    '<div class="row"><span class="mute">'+(e.date?fmtDate(e.date)+" · ":"")+esc(nm(e.payer))+' שילם · '+shareTxt(e)+(e.orig?' · '+money(e.orig.a,symOf(e.orig.c)):'')+'</span><span style="white-space:nowrap"><button class="ghost" data-a="editExp" data-i="'+e.id+'">ערוך</button><button class="ghost" data-a="delExp" data-i="'+e.id+'">מחק</button></span></div></div>'});
-  return h+'</div>'}
+  (ed?'':'<div class="row" style="margin-top:12px;justify-content:flex-start;gap:12px"><label class="chip"><input type="checkbox" id="erc"'+(D.rc?" checked":"")+'>'+L("הוצאה חוזרת")+'</label><select id="erv" class="mini"><option value="m"'+(D.rv!=="w"?" selected":"")+'>'+L("כל חודש")+'</option><option value="w"'+(D.rv==="w"?" selected":"")+'>'+L("כל שבוע")+'</option></select></div>')+
+  '<button class="pri" data-a="addExp">'+(ed?L("שמור שינויים"):L("שמור הוצאה"))+'</button></div>';
+  if(!g.expenses.length)return h+recCard(g)+'<div class="empty">'+L("עוד אין הוצאות. הוסף את הראשונה למעלה.")+'</div>';
+  h+='<div class="card"><input id="fq" type="search" placeholder="'+L("חיפוש הוצאה...")+'" value="'+esc(S.f.q)+'"><div class="row2" style="margin-top:8px"><select id="fc" data-c="filt"><option value="">'+L("כל הקטגוריות")+'</option>'+CATS.map(function(c){return '<option value="'+c[0]+'"'+(S.f.c===c[0]?" selected":"")+'>'+c[1]+" "+L(c[2])+'</option>'}).join("")+'</select><select id="fp" data-c="filt"><option value="">'+L("כל המשלמים")+'</option>'+g.people.map(function(p){return '<option value="'+p.id+'"'+(S.f.p===p.id?" selected":"")+'>'+esc(p.name)+'</option>'}).join("")+'</select></div></div>';
+  return h+'<div class="card" id="elist">'+listHtml(g)+'</div>'+recCard(g)}
 function updateRem(){var a=parseFloat(val("ea"))||0,cv=document.getElementById("conv");
   if(cv){var r=parseFloat(val("er"))||0;cv.textContent=(a>0&&r>0)?"≈ "+money(a*r):""}
-  var rem=document.getElementById("rem");if(!rem)return;var t=0;document.querySelectorAll(".sv").forEach(function(x){t+=parseFloat(x.value)||0});t=Math.round(t*100)/100;
-  if(S.emode==="pct"){rem.textContent="סה״כ "+t+"% מתוך 100%";rem.style.color=Math.abs(t-100)<0.01?"var(--pos)":""}
-  else{var cs=symOf(val("ecu")||gcur(G()));rem.textContent="סה״כ "+money(t,cs)+" מתוך "+money(a,cs);rem.style.color=(a>0&&Math.abs(t-a)<0.01)?"var(--pos)":""}}
+  var rem=document.getElementById("rem");if(!rem)return;var tt=0;document.querySelectorAll(".sv").forEach(function(x){tt+=parseFloat(x.value)||0});tt=Math.round(tt*100)/100;
+  if(S.emode==="pct"){rem.textContent=L("סה״כ {0}% מתוך 100%",tt);rem.style.color=Math.abs(tt-100)<0.01?"var(--pos)":""}
+  else{var cs=symOf(val("ecu")||gcur(G()));rem.textContent=L("סה״כ {0} מתוך {1}",money(tt,cs),money(a,cs));rem.style.color=(a>0&&Math.abs(tt-a)<0.01)?"var(--pos)":""}}
 
 function viewBal(){var g=G();
-  if(!g.expenses.length)return '<div class="empty">אחרי שתוסיף הוצאות, כאן יופיע מי חייב למי.</div>';
+  if(!g.expenses.length)return '<div class="empty">'+L("אחרי שתוסיף הוצאות, כאן יופיע מי חייב למי.")+'</div>';
   var b=net(g),max=1;g.people.forEach(function(p){max=Math.max(max,Math.abs(b[p.id]||0))});
   var h='<div class="card">';
   g.people.forEach(function(p){var v=b[p.id]||0,w=Math.abs(v)/max*50,cls=v>=0?"pos":"neg",side=v>=0?"right:50%":"left:50%";
     h+='<div class="bal"><span>'+esc(p.name)+'</span><div class="track"><div class="fill" style="'+side+';width:'+w+'%;background:var(--'+cls+')"></div></div><strong class="'+cls+'">'+(v>=0?"+":"-")+money(Math.abs(v))+'</strong></div>'});
   h+='</div>';
-  var t=settle(g);
-  h+='<div class="card"><strong>ההעברות שיסגרו הכול</strong>';
-  if(!t.length)h+='<div class="empty">הכול מאוזן. אף אחד לא חייב כלום.</div>';
-  t.forEach(function(x,i){h+='<div class="tx"><div class="row"><span>'+esc(nm(x.from))+' מעביר ל'+esc(nm(x.to))+'</span><span class="amt">'+money(x.v)+'</span></div>'+
-    '<div class="row"><span class="mute">'+esc(nm(x.to))+' מעדיף: '+esc(pp(x.to)||"-")+'</span></div>'+
-    '<div class="btns"><button class="sm" data-a="payCopy" data-i="'+i+'">העתק סכום</button><button class="sm" data-a="remind" data-i="'+i+'">תזכורת</button><button class="sm ok" data-a="markPaid" data-i="'+i+'">שולם</button></div></div>'});
+  var tx=settle(g);
+  h+='<div class="card"><strong>'+L("ההעברות שיסגרו הכול")+'</strong>';
+  if(!tx.length)h+='<div class="empty">'+L("הכול מאוזן. אף אחד לא חייב כלום.")+'</div>';
+  tx.forEach(function(x,i){h+='<div class="tx"><div class="row"><span>'+L("{0} מעביר ל{1}",esc(nm(x.from)),esc(nm(x.to)))+'</span><span class="amt">'+money(x.v)+'</span></div>'+
+    '<div class="row"><span class="mute">'+L("מעדיף: {0}",esc(nm(x.to)+" — "+(pp(x.to)?payName(pp(x.to)):"-")))+'</span></div>'+
+    '<div class="btns"><button class="sm ok" data-a="pay" data-i="'+i+'">'+L("שלם")+'</button><button class="sm" data-a="remind" data-i="'+i+'">'+L("תזכורת")+'</button></div></div>'});
   h+='</div>';
-  if(g.paid.length){h+='<div class="card"><strong>כבר שולם</strong>';
-    g.paid.forEach(function(x){h+='<div class="row tx"><span class="mute">'+esc(nm(x.from))+' העביר ל'+esc(nm(x.to))+' '+money(x.v)+'</span><button class="ghost" data-a="undoPaid" data-i="'+x.id+'">בטל</button></div>'});h+='</div>'}
-  if(t.length)h+='<button class="pri" data-a="share">שלח סיכום בוואטסאפ</button>';
-  h+='<div class="btns"><button class="sm" data-a="shareImg">שתף כתמונה</button><button class="sm" data-a="exportCsv">ייצוא ל-Excel</button></div>';
+  if(g.paid.length){h+='<div class="card"><strong>'+L("כבר שולם")+'</strong>';
+    g.paid.forEach(function(x){h+='<div class="row tx"><span class="mute">'+L("{0} העביר ל{1}",esc(nm(x.from)),esc(nm(x.to)))+' '+money(x.v)+'</span><button class="ghost" data-a="undoPaid" data-i="'+x.id+'">'+L("בטל")+'</button></div>'});h+='</div>'}
+  if(tx.length)h+='<button class="pri" data-a="share">'+L("שלח סיכום בוואטסאפ")+'</button>';
+  h+='<div class="btns"><button class="sm" data-a="shareImg">'+L("שתף כתמונה")+'</button><button class="sm" data-a="exportCsv">'+L("ייצוא ל-Excel")+'</button></div>';
   return h}
+function barsCard(title,rows,tot,note){var max=0;rows.forEach(function(r){max=Math.max(max,r[1])});
+  return '<div class="card"><strong>'+title+'</strong>'+(note?'<div class="mute" style="margin:4px 0 8px">'+note+'</div>':'')+rows.map(function(r){return '<div class="st"><div class="row"><span>'+r[0]+'</span><span><b>'+money(r[1])+'</b>'+(tot?' <span class="mute">'+Math.round(r[1]/tot*100)+'%</span>':'')+'</span></div><div class="bar"><i style="width:'+(max?r[1]/max*100:0)+'%"></i></div></div>'}).join("")+'</div>'}
+function viewStats(){var g=G();
+  if(!g.expenses.length)return '<div class="empty">'+L("אחרי שתוסיף הוצאות, כאן יופיעו הסטטיסטיקות.")+'</div>';
+  var st=stats(g),srt=function(o){return Object.keys(o).map(function(k){return[k,o[k]]}).sort(function(a,b){return b[1]-a[1]})};
+  var h='<div class="card"><div class="row"><div><div class="mute">'+L("סה״כ הוצאות")+'</div><strong class="big">'+money(st.tot)+'</strong></div><div><div class="mute">'+L("מספר הוצאות")+'</div><strong class="big">'+st.n+'</strong></div></div></div>';
+  h+=barsCard(L("לפי קטגוריה"),srt(st.cat).map(function(r){var c=catOf(r[0]);return[c[1]+" "+L(c[2]),r[1]]}),st.tot);
+  var pd=srt(st.paid),top=pd.length?nm(pd[0][0]):"";
+  h+=barsCard(L("מי שילם הכי הרבה"),pd.map(function(r,i){return[(i===0?"👑 ":"")+esc(nm(r[0])),r[1]]}),st.tot,pd.length>1?L("הנדיב של הקבוצה: {0}",esc(top)):"");
+  h+=barsCard(L("החלק של כל אחד בהוצאות"),srt(st.share).map(function(r){return[esc(nm(r[0])),r[1]]}),st.tot);
+  var ms=Object.keys(st.mon).sort();if(ms.length>1)h+=barsCard(L("לפי חודש"),ms.map(function(k){return[k.slice(5)+"/"+k.slice(0,4),st.mon[k]]}),st.tot);
+  return h}
+function logTxt(x){var m=money(x.v);switch(x.k){
+  case"add":return L("{0} הוסיף: {1} ({2})",x.n,x.x,m);case"edit":return L("{0} ערך: {1} ({2})",x.n,x.x,m);
+  case"del":return L("{0} מחק: {1} ({2})",x.n,x.x,m);case"undo":return L("{0} שחזר: {1} ({2})",x.n,x.x,m);
+  case"paid":return L("{0} סימן ששולם: {1} ({2})",x.n,x.x,m);case"unpaid":return L("{0} ביטל סימון תשלום: {1} ({2})",x.n,x.x,m);
+  case"member":return L("{0} הוסיף חבר: {1}",x.n,x.x);case"rec":return L("{0} יצר הוצאה חוזרת: {1} ({2})",x.n,x.x,m);
+  case"delrec":return L("{0} מחק הוצאה חוזרת: {1}",x.n,x.x);case"auto":return L("נוספה אוטומטית הוצאה חוזרת: {0} ({1})",x.x,m)}return x.x}
+function viewLog(){var g=G(),lg2=(g.log||[]).slice().reverse();
+  if(!lg2.length)return '<div class="empty">'+L("עוד אין פעילות.")+'</div>';
+  return '<div class="card">'+lg2.map(function(x){return '<div class="exp"><div>'+esc(logTxt(x))+'</div><div class="mute">'+new Date(x.t).toLocaleString(LOC[LANG],{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+'</div></div>'}).join("")+'</div>'}
+
+/* חלון תשלום */
+function sheetHtml(x){var g=G(),p=g.people.find(function(q){return q.id===x.to})||{},app=p.pay||"",who=esc(p.name||"?"),m=money(x.v);
+  var how=app==="מזומן"?L("מסור {0} במזומן ל{1}.",m,who):app==="העברה בנקאית"?L("העבר {0} בהעברה בנקאית ל{1}.",m,who):L("פתח את {0} והעבר {1} ל{2}.",app?payName(app):L("האפליקציה שלו"),m,who);
+  return '<div class="sheet-bg" id="sheet"><div class="sheet" role="dialog" aria-modal="true"><div class="row"><strong>'+L("העברה ל{0}",who)+'</strong><button class="ghost" data-a="closeSheet" aria-label="'+L("סגור")+'">✕</button></div>'+
+  '<div class="big amt" style="margin:10px 0">'+m+'</div>'+
+  (p.phone?'<div class="row" style="margin-bottom:8px"><span dir="ltr">'+esc(p.phone)+'</span><button class="sm" data-a="copyPhone">'+L("העתק טלפון")+'</button></div>':'')+
+  '<p class="mute" style="margin:0 0 12px">'+how+'</p>'+
+  '<div class="btns"><button class="sm" data-a="copyAmt">'+L("העתק סכום")+'</button><button class="sm ok" data-a="sheetPaid">'+L("סימנתי ששילמתי")+'</button></div></div></div>'}
+function showSheet(x){closeSheet();S.sheet=x;var d=document.createElement("div");d.innerHTML=sheetHtml(x);document.body.appendChild(d.firstChild)}
+function closeSheet(){var s=document.getElementById("sheet");if(s)s.remove();S.sheet=null}
 
 /* ---------- 5. פעולות ---------- */
 /* התחברות */
-function authErr(e){var m={"auth/invalid-credential":"אימייל או סיסמה שגויים.","auth/wrong-password":"אימייל או סיסמה שגויים.","auth/user-not-found":"אימייל או סיסמה שגויים.","auth/email-already-in-use":"כבר קיים חשבון עם האימייל הזה. נסה להתחבר.","auth/weak-password":"הסיסמה חלשה מדי. נדרשים לפחות 6 תווים.","auth/invalid-email":"כתובת האימייל לא תקינה.","auth/too-many-requests":"יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.","auth/operation-not-allowed":"התחברות באימייל עוד לא הופעלה ב-Firebase.","auth/network-request-failed":"אין חיבור לאינטרנט."};msg(m[e.code]||"משהו השתבש. נסה שוב.")}
-A.login=function(){signInWithPopup(auth,new GoogleAuthProvider()).catch(function(){msg("ההתחברות נכשלה. נסה שוב.")})};
-A.logout=function(){S.cur=null;S.me=false;signOut(auth)};
+function authErr(e){var m={"auth/invalid-credential":"אימייל או סיסמה שגויים.","auth/wrong-password":"אימייל או סיסמה שגויים.","auth/user-not-found":"אימייל או סיסמה שגויים.","auth/email-already-in-use":"כבר קיים חשבון עם האימייל הזה. נסה להתחבר.","auth/weak-password":"הסיסמה חלשה מדי. נדרשים לפחות 6 תווים.","auth/invalid-email":"כתובת האימייל לא תקינה.","auth/too-many-requests":"יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.","auth/operation-not-allowed":"התחברות באימייל עוד לא הופעלה ב-Firebase.","auth/network-request-failed":"אין חיבור לאינטרנט."};msg(L(m[e.code]||"משהו השתבש. נסה שוב."))}
+A.login=function(){signInWithPopup(auth,new GoogleAuthProvider()).catch(function(){msg(L("ההתחברות נכשלה. נסה שוב."))})};
+A.logout=function(){S.cur=null;S.me=false;closeSheet();signOut(auth)};
 A.toggleMode=function(){S.mode=S.mode==="up"?"in":"up";render()};
 A.emailGo=function(){var em=val("le").trim(),pw=val("lp"),ne=document.getElementById("ln");
   if(!em){document.getElementById("le").focus();return}
@@ -290,163 +381,1592 @@ A.emailGo=function(){var em=val("le").trim(),pw=val("lp"),ne=document.getElement
   if(S.mode==="up"){var n=ne?ne.value.trim():"";if(!n){ne.focus();return}
     createUserWithEmailAndPassword(auth,em,pw).then(function(c){return updateProfile(c.user,{displayName:n}).then(function(){return sendEmailVerification(c.user)}).then(function(){render()})}).catch(authErr)}
   else signInWithEmailAndPassword(auth,em,pw).catch(authErr)};
-A.forgot=function(){var em=val("le").trim();if(!em){document.getElementById("le").focus();msg("כתוב קודם את האימייל שלך.");return}
-  sendPasswordResetEmail(auth,em).then(function(){msg("שלחנו קישור לאיפוס סיסמה למייל. בדוק גם בספאם.",true)}).catch(authErr)};
-A.checkVerified=function(){auth.currentUser.reload().then(function(){S.user=auth.currentUser;if(!S.user.emailVerified)msg("האימייל עוד לא אומת. לחץ על הקישור במייל ונסה שוב.");render()}).catch(authErr)};
-A.resendVerify=function(){sendEmailVerification(auth.currentUser).then(function(){msg("שלחנו מייל אימות חדש.",true)}).catch(authErr)};
+A.forgot=function(){var em=val("le").trim();if(!em){document.getElementById("le").focus();msg(L("כתוב קודם את האימייל שלך."));return}
+  sendPasswordResetEmail(auth,em).then(function(){msg(L("שלחנו קישור לאיפוס סיסמה למייל. בדוק גם בספאם."),true)}).catch(authErr)};
+A.checkVerified=function(){auth.currentUser.reload().then(function(){S.user=auth.currentUser;if(!S.user.emailVerified)msg(L("האימייל עוד לא אומת. לחץ על הקישור במייל ונסה שוב."));render()}).catch(authErr)};
+A.resendVerify=function(){sendEmailVerification(auth.currentUser).then(function(){msg(L("שלחנו מייל אימות חדש."),true)}).catch(authErr)};
+A.setLang=function(i,el){applyLang(el.value);render()};
 
 /* ניווט */
 A.home=function(){S.cur=null;S.me=false;S.edit=null;S.draft={};S.emode="eq";render()};
 A.me=function(){S.me=true;render()};
-A.open=function(i){S.cur=i;S.tab="exp";S.edit=null;S.draft={};S.emode="eq";render()};
+A.open=function(i){S.cur=i;S.tab="exp";S.edit=null;S.draft={};S.emode="eq";S.f={q:"",c:"",p:""};render()};
 A.tab=function(i){S.tab=i;S.edit=null;S.draft={};S.emode="eq";render()};
 
 /* קבוצות וחברים */
+function meObj(){var o={id:"p"+Date.now(),name:myName(),pay:myPay(),uid:S.user.uid},ph=ls("myphone");if(ph)o.phone=ph;return o}
 A.addGroup=function(){var el=document.getElementById("gn"),n=el.value.trim();if(!n){el.focus();return}
-  addDoc(collection(db,"groups"),{name:n,cur:"ILS",members:[S.user.uid],people:[{id:"p"+Date.now(),name:myName(),pay:myPay(),uid:S.user.uid}],expenses:[],paid:[],rates:{},createdAt:Date.now()})
-  .then(function(r){S.cur=r.id;S.tab="ppl";render()}).catch(function(){msg("יצירת הקבוצה נכשלה. בדוק את כללי האבטחה ב-Firebase.")})};
-A.delGroup=function(i,b){if(armed!==i){armed=i;b.textContent="בטוח? לחץ שוב";return}
-  deleteDoc(doc(db,"groups",i)).catch(function(){msg("המחיקה נכשלה.")});armed=null};
+  addDoc(collection(db,"groups"),{name:n,cur:"ILS",members:[S.user.uid],people:[meObj()],expenses:[],paid:[],rates:{},log:[],rec:[],createdAt:Date.now()})
+  .then(function(r){S.cur=r.id;S.tab="ppl";render()}).catch(function(){msg(L("יצירת הקבוצה נכשלה. בדוק את כללי האבטחה ב-Firebase."))})};
+A.delGroup=function(i,b){if(armed!==i){armed=i;b.textContent=L("בטוח? לחץ שוב");return}
+  deleteDoc(doc(db,"groups",i)).catch(function(){msg(L("המחיקה נכשלה."))});armed=null};
 A.renameGroup=function(){var el=document.getElementById("gr"),n=el.value.trim();if(!n){el.focus();return}
-  updateDoc(doc(db,"groups",S.cur),{name:n}).then(function(){msg("השם עודכן.",true)}).catch(function(){msg("השמירה נכשלה.")})};
-A.setGroupCur=function(i,el){updateDoc(doc(db,"groups",S.cur),{cur:el.value}).catch(function(){msg("השמירה נכשלה.")})};
+  updateDoc(doc(db,"groups",S.cur),{name:n}).then(function(){msg(L("השם עודכן."),true)}).catch(function(){msg(L("השמירה נכשלה."))})};
+A.setGroupCur=function(i,el){updateDoc(doc(db,"groups",S.cur),{cur:el.value}).catch(function(){msg(L("השמירה נכשלה."))})};
 A.leaveGroup=function(i,b){var g=G(),last=g.members.length<=1;
-  if(armed!=="leave"){armed="leave";b.textContent=last?"אתה האחרון, הקבוצה תימחק. לחץ שוב":"בטוח? לחץ שוב";return}
+  if(armed!=="leave"){armed="leave";b.textContent=last?L("אתה האחרון, הקבוצה תימחק. לחץ שוב"):L("בטוח? לחץ שוב");return}
   armed=null;var id=S.cur,uid=S.user.uid;
-  if(last){deleteDoc(doc(db,"groups",id)).then(function(){S.cur=null;render()}).catch(function(){msg("המחיקה נכשלה.")});return}
+  if(last){deleteDoc(doc(db,"groups",id)).then(function(){S.cur=null;render()}).catch(function(){msg(L("המחיקה נכשלה."))});return}
   mutate(function(d){var p=d.people.find(function(x){return x.uid===uid});if(p)delete p.uid})
-  .then(function(){return updateDoc(doc(db,"groups",id),{members:arrayRemove(uid)})}).then(function(){S.cur=null;render()}).catch(function(){msg("העזיבה נכשלה.")})};
-A.invite=function(){window.open("https://wa.me/?text="+encodeURIComponent("הצטרף לקבוצה \""+G().name+"\" ב-Tabbly Split:\n"+link()),"_blank")};
-A.copyLink=function(){var l=link();try{navigator.clipboard.writeText(l).then(function(){msg("הקישור הועתק.",true)},function(){msg(l,true)})}catch(e){msg(l,true)}};
-A.addPerson=function(){var el=document.getElementById("pn"),n=el.value.trim(),p=val("pa");if(!n){el.focus();return}
-  mutate(function(g){g.people.push({id:"p"+Date.now()+Math.floor(Math.random()*999),name:n,pay:p})})};
-A.delPerson=function(i){var g=G();if(g.expenses.some(function(e){return e.payer===i||e.split.indexOf(i)>-1})||g.paid.some(function(x){return x.from===i||x.to===i})){msg("לא ניתן להסיר מישהו שמופיע בהוצאות. מחק קודם את ההוצאות שלו.");return}
+  .then(function(){return updateDoc(doc(db,"groups",id),{members:arrayRemove(uid)})}).then(function(){S.cur=null;render()}).catch(function(){msg(L("העזיבה נכשלה."))})};
+A.invite=function(){window.open("https://wa.me/?text="+encodeURIComponent(L("הצטרף לקבוצה \"{0}\" ב-Tabbly Split:",G().name)+"\n"+link()),"_blank")};
+A.copyLink=function(){clip(link(),L("הקישור הועתק."))};
+function goodPhone(p){return !p||/^[+\d][\d\s\-()]{5,18}$/.test(p)}
+A.addPerson=function(){var el=document.getElementById("pn"),n=el.value.trim(),p=val("pa"),ph=val("pph").trim();if(!n){el.focus();return}
+  if(!goodPhone(ph)){msg(L("מספר הטלפון לא תקין."));return}
+  mutate(function(g){var o={id:"p"+Date.now()+Math.floor(Math.random()*999),name:n,pay:p};if(ph)o.phone=ph;g.people.push(o);lg(g,"member",n)})};
+A.delPerson=function(i){var g=G();if(g.expenses.some(function(e){return e.payer===i||e.split.indexOf(i)>-1})||g.paid.some(function(x){return x.from===i||x.to===i})){msg(L("לא ניתן להסיר מישהו שמופיע בהוצאות. מחק קודם את ההוצאות שלו."));return}
   mutate(function(d){d.people=d.people.filter(function(p){return p.id!==i})})};
 A.setPay=function(i,el){mutate(function(g){var p=g.people.find(function(x){return x.id===i});if(p)p.pay=el.value})};
-A.doJoin=function(){var j=S.join,sel=val("jw"),n=val("jn").trim(),uid=S.user.uid;
+A.doJoin=function(){var j=S.join,sel=val("jw"),n=val("jn").trim(),uid=S.user.uid,ph=ls("myphone");
   if(sel==="__new"&&!n){document.getElementById("jn").focus();return}
   updateDoc(doc(db,"groups",j.id),{members:arrayUnion(uid)}).then(function(){S.cur=j.id;S.join=null;
-    return mutate(function(g){if(sel==="__new")g.people.push({id:"p"+Date.now(),name:n,pay:myPay(),uid:uid});else{var p=g.people.find(function(x){return x.id===sel});if(p&&!p.uid)p.uid=uid}})})
-  .then(function(){render()}).catch(function(){msg("ההצטרפות נכשלה.")})};
+    return mutate(function(g){if(sel==="__new"){var o=meObj();o.name=n;g.people.push(o);lg(g,"member",n)}else{var p=g.people.find(function(x){return x.id===sel});if(p&&!p.uid){p.uid=uid;if(ph)p.phone=ph}}})})
+  .then(function(){render()}).catch(function(){msg(L("ההצטרפות נכשלה."))})};
 
 /* הוצאות */
-function readDraft(){var D={d:val("ed"),a:val("ea"),p:val("ep"),dt:val("edt"),c:val("ec"),cu:val("ecu"),r:val("er")};
+function readDraft(){var D={d:val("ed"),a:val("ea"),p:val("ep"),dt:val("edt"),c:val("ec"),cu:val("ecu"),r:val("er"),rv:val("erv")},rc=document.getElementById("erc");D.rc=!!(rc&&rc.checked);
   if(document.querySelectorAll(".sp").length){D.sp=[];document.querySelectorAll(".sp:checked").forEach(function(x){D.sp.push(x.value)})}
   if(document.querySelectorAll(".sv").length){D.sh={};document.querySelectorAll(".sv").forEach(function(x){if(x.value!=="")D.sh[x.dataset.id]=x.value})}
   return D}
 A.addExp=function(){var g=G(),gc=gcur(g),d=val("ed").trim(),a=parseFloat(val("ea")),p=val("ep"),dt=val("edt")||today(),c=val("ec")||"other",cu=val("ecu")||gc,m=S.emode,sp=[],sh=null,eid=S.edit,r=1;
   if(!d){document.getElementById("ed").focus();return}
   if(!(a>0)){document.getElementById("ea").focus();return}
-  if(cu!==gc){r=parseFloat(val("er"));if(!(r>0)){document.getElementById("er").focus();msg("כתוב את שער ההמרה.");return}}
-  if(m==="eq"){sp=Array.prototype.map.call(document.querySelectorAll(".sp:checked"),function(x){return x.value});if(!sp.length){msg("בחר לפחות משתתף אחד בחלוקה.");return}}
-  else{sh={};var t=0;document.querySelectorAll(".sv").forEach(function(x){var v=parseFloat(x.value)||0;if(v>0){sh[x.dataset.id]=v;t+=v}});sp=Object.keys(sh);
-    if(!sp.length){msg("הזן ערך לפחות לאחד המשתתפים.");return}
-    if(m==="pct"&&Math.abs(t-100)>0.01){msg("האחוזים חייבים להסתכם ב-100. כרגע: "+(Math.round(t*100)/100)+".");return}
-    if(m==="amt"&&Math.abs(t-a)>0.01){msg("הסכומים חייבים להסתכם ב-"+money(a,symOf(cu))+". כרגע: "+money(t,symOf(cu))+".");return}}
-  var amount=Math.round(a*r*100)/100;
+  if(cu!==gc){r=parseFloat(val("er"));if(!(r>0)){document.getElementById("er").focus();msg(L("כתוב את שער ההמרה."));return}}
+  if(m==="eq"){sp=Array.prototype.map.call(document.querySelectorAll(".sp:checked"),function(x){return x.value});if(!sp.length){msg(L("בחר לפחות משתתף אחד בחלוקה."));return}}
+  else{sh={};var tt=0;document.querySelectorAll(".sv").forEach(function(x){var v=parseFloat(x.value)||0;if(v>0){sh[x.dataset.id]=v;tt+=v}});sp=Object.keys(sh);
+    if(!sp.length){msg(L("הזן ערך לפחות לאחד המשתתפים."));return}
+    if(m==="pct"&&Math.abs(tt-100)>0.01){msg(L("האחוזים חייבים להסתכם ב-100. כרגע: {0}.",Math.round(tt*100)/100));return}
+    if(m==="amt"&&Math.abs(tt-a)>0.01){msg(L("הסכומים חייבים להסתכם ב-{0}. כרגע: {1}.",money(a,symOf(cu)),money(tt,symOf(cu))));return}}
+  var amount=Math.round(a*r*100)/100,rcEl=document.getElementById("erc"),rc=!eid&&rcEl&&rcEl.checked,rv=val("erv")||"m";
   if(m==="amt"&&r!==1){var tot=0;Object.keys(sh).forEach(function(k){sh[k]=Math.round(sh[k]*r*100)/100;tot+=sh[k]});sh[sp[0]]=Math.round((sh[sp[0]]+amount-tot)*100)/100}
   S.draft={};S.edit=null;S.emode="eq";
   mutate(function(g2){var k=eid?g2.expenses.findIndex(function(x){return x.id===eid}):-1,old=k>-1?g2.expenses[k]:null;
     var e={id:eid||"e"+Date.now(),desc:d,amount:amount,payer:p,split:sp,date:dt,cat:c,by:(old&&old.by)||S.user.uid};
     if(sh){e.mode=m;e.shares=sh}
     if(cu!==gc){e.orig={a:a,c:cu,r:r};g2.rates=g2.rates||{};g2.rates[cu]=r}
-    if(k>-1)g2.expenses[k]=e;else g2.expenses.push(e)})};
+    if(k>-1){g2.expenses[k]=e;lg(g2,"edit",d,amount)}else{g2.expenses.push(e);lg(g2,"add",d,amount)}
+    if(rc){var day=Number(dt.slice(8,10)),rec={id:"r"+Date.now(),desc:d,amount:amount,payer:p,split:sp,cat:c,by:e.by,every:rv,day:day,next:nextDate(dt,rv,day)};
+      if(sh){rec.mode=m;rec.shares=sh}if(e.orig)rec.orig=e.orig;g2.rec.push(rec);lg(g2,"rec",d,amount)}})};
 A.editExp=function(i){var g=G(),e=g.expenses.find(function(x){return x.id===i});if(!e)return;var o=e.orig,sh=null;
   if(e.shares){sh={};Object.keys(e.shares).forEach(function(k){var v=e.shares[k];if(o&&e.mode==="amt")v=Math.round(v/o.r*100)/100;sh[k]=v})}
   S.edit=i;S.emode=e.mode||"eq";S.draft={d:e.desc,a:String(o?o.a:e.amount),p:e.payer,dt:e.date,c:e.cat,cu:o?o.c:gcur(g),r:o?String(o.r):"",sp:e.split,sh:sh};render();window.scrollTo(0,0)};
 A.cancelEdit=function(){S.edit=null;S.draft={};S.emode="eq";render()};
-A.delExp=function(i){mutate(function(g){g.expenses=g.expenses.filter(function(e){return e.id!==i})})};
+A.delExp=function(i){var e=G().expenses.find(function(x){return x.id===i});if(!e)return;S.lastDel={gid:S.cur,e:e};
+  mutate(function(d){d.expenses=d.expenses.filter(function(x){return x.id!==i});lg(d,"del",e.desc,e.amount)}).then(function(){msg(L("ההוצאה נמחקה."),true,"undoDel",L("בטל"))})};
+A.undoDel=function(){var x=S.lastDel;if(!x||x.gid!==S.cur)return;S.lastDel=null;
+  mutate(function(d){if(!d.expenses.some(function(y){return y.id===x.e.id})){d.expenses.push(x.e);lg(d,"undo",x.e.desc,x.e.amount)}});document.getElementById("msg").style.display="none"};
+A.delRec=function(i){mutate(function(d){var r=d.rec.find(function(x){return x.id===i});d.rec=d.rec.filter(function(x){return x.id!==i});if(r)lg(d,"delrec",r.desc)})};
 A.emode=function(i){var D=readDraft();D.sh=null;S.draft=D;S.emode=i;render()};
 A.curChg=function(i,el){var D=readDraft();D.cu=el.value;D.r="";S.draft=D;render()};
 A.fillEq=function(){var els=document.querySelectorAll(".sv"),n=els.length,tot=S.emode==="pct"?100:(parseFloat(val("ea"))||0);
-  if(!(tot>0)){msg("כתוב קודם את הסכום.");return}
+  if(!(tot>0)){msg(L("כתוב קודם את הסכום."));return}
   var each=Math.floor(tot*100/n)/100,left=tot;els.forEach(function(x,k){x.value=k===n-1?Math.round(left*100)/100:each;left-=each});updateRem()};
+function refreshList(){var el=document.getElementById("elist");if(el)el.innerHTML=listHtml(G())}
+A.filt=function(){S.f.c=val("fc");S.f.p=val("fp");refreshList()};
 
 /* תשלומים וסיכומים */
-A.payCopy=function(i){var x=settle(G())[i];if(!x)return;var how=pp(x.to)||"האפליקציה שלו";
-  var fb=function(){msg("העבר "+money(x.v)+" ל"+nm(x.to)+" דרך "+how+".",true)};
-  try{navigator.clipboard.writeText(String(x.v)).then(function(){msg("הסכום "+money(x.v)+" הועתק. פתח את "+how+" והעבר ל"+nm(x.to)+".",true)},fb)}catch(e){fb()}};
+A.pay=function(i){var x=settle(G())[i];if(x)showSheet(x)};
+A.closeSheet=function(){closeSheet()};
+A.copyAmt=function(){if(S.sheet)clip(String(S.sheet.v),L("הסכום {0} הועתק.",money(S.sheet.v)))};
+A.copyPhone=function(){if(!S.sheet)return;var p=G().people.find(function(q){return q.id===S.sheet.to});if(p&&p.phone)clip(p.phone,L("הטלפון הועתק."))};
+A.sheetPaid=function(){var x=S.sheet;if(!x)return;closeSheet();
+  mutate(function(g){g.paid.push({id:"x"+Date.now(),from:x.from,to:x.to,v:x.v});lg(g,"paid",nm(x.from)+" → "+nm(x.to),x.v)})};
 A.remind=function(i){var g=G(),x=settle(g)[i];if(!x)return;
-  var t="היי "+nm(x.from)+", תזכורת ידידותית: אתה חייב ל"+nm(x.to)+" "+money(x.v)+" ב\""+g.name+"\""+(pp(x.to)?". אפשר לשלם ב-"+pp(x.to):"")+". תודה!";
-  window.open("https://wa.me/?text="+encodeURIComponent(t),"_blank")};
-A.markPaid=function(i){var x=settle(G())[i];if(!x)return;mutate(function(g){g.paid.push({id:"x"+Date.now(),from:x.from,to:x.to,v:x.v})})};
-A.undoPaid=function(i){mutate(function(g){g.paid=g.paid.filter(function(x){return x.id!==i})})};
-A.share=function(){var g=G(),t=settle(g).map(function(x){return "• "+nm(x.from)+" מעביר ל"+nm(x.to)+" "+money(x.v)+(pp(x.to)?" ("+pp(x.to)+")":"")}).join("\n");
-  window.open("https://wa.me/?text="+encodeURIComponent("סיכום חלוקת הוצאות – "+g.name+":\n"+t),"_blank")};
+  var tx=L("היי {0}, תזכורת ידידותית: אתה חייב ל{1} {2} ב\"{3}\".",nm(x.from),nm(x.to),money(x.v),g.name)+(pp(x.to)?" "+L("אפשר לשלם ב-{0}.",payName(pp(x.to))):"")+" "+L("תודה!");
+  window.open("https://wa.me/?text="+encodeURIComponent(tx),"_blank")};
+A.undoPaid=function(i){mutate(function(g){var x=g.paid.find(function(y){return y.id===i});g.paid=g.paid.filter(function(y){return y.id!==i});if(x)lg(g,"unpaid",nm(x.from)+" → "+nm(x.to),x.v)})};
+A.share=function(){var g=G(),tx=settle(g).map(function(x){return "• "+L("{0} מעביר ל{1}",nm(x.from),nm(x.to))+" "+money(x.v)+(pp(x.to)?" ("+payName(pp(x.to))+")":"")}).join("\n");
+  window.open("https://wa.me/?text="+encodeURIComponent(L("סיכום חלוקת הוצאות – {0}:",g.name)+"\n"+tx),"_blank")};
 
 /* ---------- 6. ייצוא והתראות ---------- */
 /* שיתוף הסיכום כתמונה */
-A.shareImg=function(){var g=G(),t=settle(g),b=net(g),F=" Heebo,Arial,sans-serif";
-  var draw=function(){var W=1080,P=64,H=410+30+(t.length||1)*92+120+g.people.length*80+130;
-    var c=document.createElement("canvas");c.width=W;c.height=H;var x=c.getContext("2d");
+A.shareImg=function(){var g=G(),tx=settle(g),b=net(g),F=" Heebo,Arial,sans-serif",ar=rtl();
+  var draw=function(){var W=1080,P=64,H=410+30+(tx.length||1)*92+120+g.people.length*80+130;
+    var c=document.createElement("canvas");c.width=W;c.height=H;var x=c.getContext("2d"),side=ar?"right":"left",oth=ar?"left":"right",X1=ar?W-P:P,X2=ar?P:W-P;
     x.fillStyle="#f2f6f8";x.fillRect(0,0,W,H);
     var gr=x.createLinearGradient(0,0,W,320);gr.addColorStop(0,"#0e7c86");gr.addColorStop(1,"#2f5fd0");x.fillStyle=gr;x.fillRect(0,0,W,320);
-    x.direction="rtl";x.textAlign="right";x.fillStyle="#fff";
-    x.font="800 72px"+F;x.fillText(g.name,W-P,170);
-    x.font="400 36px"+F;x.fillText("סיכום הוצאות · "+new Date().toLocaleDateString("he-IL"),W-P,240);
-    var y=410;x.fillStyle="#14213d";x.font="800 46px"+F;x.fillText("מי חייב למי",W-P,y);y+=30;x.font="600 42px"+F;
-    if(!t.length){y+=70;x.fillStyle="#5d6b7e";x.fillText("הכול מאוזן",W-P,y)}
-    t.forEach(function(r){y+=92;x.textAlign="right";x.fillStyle="#14213d";x.fillText(nm(r.from)+" מעביר ל"+nm(r.to),W-P,y);x.textAlign="left";x.fillStyle="#0e7c86";x.fillText(money(r.v),P,y)});
-    y+=120;x.textAlign="right";x.fillStyle="#14213d";x.font="800 46px"+F;x.fillText("יתרות",W-P,y);x.font="400 40px"+F;
-    g.people.forEach(function(p){y+=80;var v=b[p.id]||0;x.textAlign="right";x.fillStyle="#14213d";x.fillText(p.name,W-P,y);x.textAlign="left";x.fillStyle=v>=0?"#1f8a5b":"#c93f52";x.fillText((v>=0?"+":"-")+money(Math.abs(v)),P,y)});
+    x.direction=ar?"rtl":"ltr";x.textAlign=side;x.fillStyle="#fff";
+    x.font="800 72px"+F;x.fillText(g.name,X1,170);
+    x.font="400 36px"+F;x.fillText(L("סיכום הוצאות")+" · "+new Date().toLocaleDateString(LOC[LANG]),X1,240);
+    var y=410;x.fillStyle="#14213d";x.font="800 46px"+F;x.fillText(L("מי חייב למי"),X1,y);y+=30;x.font="600 42px"+F;
+    if(!tx.length){y+=70;x.fillStyle="#5d6b7e";x.fillText(L("הכול מאוזן"),X1,y)}
+    tx.forEach(function(r){y+=92;x.textAlign=side;x.fillStyle="#14213d";x.fillText(L("{0} מעביר ל{1}",nm(r.from),nm(r.to)),X1,y);x.textAlign=oth;x.fillStyle="#0e7c86";x.fillText(money(r.v),X2,y)});
+    y+=120;x.textAlign=side;x.fillStyle="#14213d";x.font="800 46px"+F;x.fillText(L("יתרות"),X1,y);x.font="400 40px"+F;
+    g.people.forEach(function(p){y+=80;var v=b[p.id]||0;x.textAlign=side;x.fillStyle="#14213d";x.fillText(p.name,X1,y);x.textAlign=oth;x.fillStyle=v>=0?"#1f8a5b":"#c93f52";x.fillText((v>=0?"+":"-")+money(Math.abs(v)),X2,y)});
     x.textAlign="center";x.fillStyle="#93a3b5";x.font="600 32px"+F;x.fillText("Tabbly Split",W/2,H-50);
     c.toBlob(function(bl){var f=new File([bl],"tabbly-summary.png",{type:"image/png"});
       if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:g.name}).catch(function(){});
-      else{download(bl,"tabbly-summary.png");msg("התמונה נשמרה במכשיר.",true)}})};
+      else{download(bl,"tabbly-summary.png");msg(L("התמונה נשמרה במכשיר."),true)}})};
   if(document.fonts&&document.fonts.load)document.fonts.load("800 40px Heebo").then(draw,draw);else draw()};
 /* ייצוא ל-Excel (קובץ CSV שנפתח באקסל) */
-A.exportCsv=function(){var g=G(),rows=[["תאריך","קטגוריה","תיאור","סכום ("+SYM+")","סכום במטבע מקורי","שילם","חלוקה"]];
-  g.expenses.slice().sort(function(a,b){return(a.date||"").localeCompare(b.date||"")}).forEach(function(e){var c=CATS.find(function(k){return k[0]===e.cat});
-    rows.push([e.date||"",c?c[2]:"אחר",e.desc,e.amount,e.orig?e.orig.a+" "+e.orig.c:"",nm(e.payer),shareTxt(e)])});
-  rows.push([]);rows.push(["יתרות"]);var b=net(g);g.people.forEach(function(p){rows.push([p.name,Math.round((b[p.id]||0)*100)/100])});
-  rows.push([]);rows.push(["העברות לסגירת החשבון"]);settle(g).forEach(function(x){rows.push([nm(x.from)+" ← "+nm(x.to),x.v])});
+A.exportCsv=function(){var g=G(),rows=[[L("תאריך"),L("קטגוריה"),L("תיאור"),L("סכום")+" ("+SYM+")",L("סכום במטבע מקורי"),L("שילם"),L("חלוקה")]];
+  g.expenses.slice().sort(function(a,b){return(a.date||"").localeCompare(b.date||"")}).forEach(function(e){
+    rows.push([e.date||"",L(catOf(e.cat)[2]),e.desc,e.amount,e.orig?e.orig.a+" "+e.orig.c:"",nm(e.payer),shareTxt(e)])});
+  rows.push([]);rows.push([L("יתרות")]);var b=net(g);g.people.forEach(function(p){rows.push([p.name,Math.round((b[p.id]||0)*100)/100])});
+  rows.push([]);rows.push([L("העברות לסגירת החשבון")]);settle(g).forEach(function(x){rows.push([nm(x.from)+" → "+nm(x.to),x.v])});
   var csv="\ufeff"+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n");
-  download(new Blob([csv],{type:"text/csv;charset=utf-8"}),(g.name.replace(/[\\\/:*?"<>|]/g,"")||"tabbly")+".csv");msg("הקובץ נשמר. אפשר לפתוח אותו באקסל.",true)};
+  download(new Blob([csv],{type:"text/csv;charset=utf-8"}),(g.name.replace(/[\\\/:*?"<>|]/g,"")||"tabbly")+".csv");msg(L("הקובץ נשמר. אפשר לפתוח אותו באקסל."),true)};
 /* התראות על הוצאות חדשות (כשהאפליקציה פתוחה או ברקע) */
 function notify(title,body){try{if(!("Notification" in window)||Notification.permission!=="granted")return;
-  if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(function(r){r.showNotification(title,{body:body,icon:"icon-192.png",dir:"rtl",lang:"he"})}).catch(function(){new Notification(title,{body:body})});
+  if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(function(r){r.showNotification(title,{body:body,icon:"icon-192.png",dir:rtl()?"rtl":"ltr",lang:LANG})}).catch(function(){new Notification(title,{body:body})});
   else new Notification(title,{body:body})}catch(e){}}
 function checkNew(list){var next={};list.forEach(function(g){next[g.id]=g.expenses.map(function(e){return e.id});
   if(seen&&seen[g.id]&&ls("notif")==="1")g.expenses.forEach(function(e){
-    if(seen[g.id].indexOf(e.id)<0&&e.by&&e.by!==S.user.uid){var p=g.people.find(function(x){return x.id===e.payer});notify(g.name,(p?p.name:"חבר")+" הוסיף: "+e.desc+" "+money(e.amount,symOf(gcur(g))))}})});
+    if(seen[g.id].indexOf(e.id)<0&&e.by&&e.by!==S.user.uid&&!e.auto){var p=g.people.find(function(x){return x.id===e.payer});notify(g.name,L("{0} הוסיף: {1} ({2})",p?p.name:"?",e.desc,money(e.amount,symOf(gcur(g)))))}})});
   seen=next}
 A.setNotif=function(i,el){if(el.value!=="1"){ls("notif","0");render();return}
-  if(!("Notification" in window)){ls("notif","0");msg("הדפדפן הזה לא תומך בהתראות.");render();return}
-  Notification.requestPermission().then(function(p){if(p==="granted"){ls("notif","1");msg("ההתראות הופעלו.",true)}else{ls("notif","0");msg("ההתראות לא אושרו בדפדפן.")}render()})};
+  if(!("Notification" in window)){ls("notif","0");msg(L("הדפדפן הזה לא תומך בהתראות."));render();return}
+  Notification.requestPermission().then(function(p){if(p==="granted"){ls("notif","1");msg(L("ההתראות הופעלו."),true)}else{ls("notif","0");msg(L("ההתראות לא אושרו בדפדפן."))}render()})};
 
 /* הגדרות אישיות */
 A.saveName=function(){var el=document.getElementById("mn"),n=el.value.trim();if(!n){el.focus();return}ls("myname",n);updateMine(function(p){p.name=n})};
 A.setMyPay=function(i,el){ls("mypay",el.value);updateMine(function(p){p.pay=el.value})};
+A.savePhone=function(){var ph=val("mph").trim();if(!goodPhone(ph)){msg(L("מספר הטלפון לא תקין."));return}ls("myphone",ph);updateMine(function(p){if(ph)p.phone=ph;else delete p.phone})};
 A.setTheme=function(i,el){var v=el.value;ls("theme",v);if(v)document.documentElement.setAttribute("data-theme",v);else document.documentElement.removeAttribute("data-theme")};
 A.install=function(){if(!S.inst)return;S.inst.prompt();S.inst=null;render()};
 /* מחיקת חשבון: עוזב או מוחק את הקבוצות ואז מוחק את המשתמש */
-A.delAccount=function(i,b){if(armed!=="del"){armed="del";b.textContent="בטוח? כל הנתונים שלך יימחקו. לחץ שוב";return}
+A.delAccount=function(i,b){if(armed!=="del"){armed="del";b.textContent=L("בטוח? כל הנתונים שלך יימחקו. לחץ שוב");return}
   armed=null;var uid=S.user.uid,last=auth.currentUser.metadata&&auth.currentUser.metadata.lastSignInTime;
-  if(last&&Date.now()-new Date(last).getTime()>4*60*1000){msg("מטעמי אבטחה, התנתק והתחבר מחדש, ומיד אחר כך מחק את החשבון.");return}
+  if(last&&Date.now()-new Date(last).getTime()>4*60*1000){msg(L("מטעמי אבטחה, התנתק והתחבר מחדש, ומיד אחר כך מחק את החשבון."));return}
   Promise.all(S.groups.map(function(g){var ref=doc(db,"groups",g.id);
     if(g.members.length<=1)return deleteDoc(ref);
     return runTransaction(db,function(t){return t.get(ref).then(function(sn){var d=sn.data(),p=d.people.find(function(x){return x.uid===uid});if(p)delete p.uid;t.update(ref,{people:d.people,members:d.members.filter(function(m){return m!==uid})})})})}))
-  .then(function(){return deleteUser(auth.currentUser)}).then(function(){S.cur=null;S.me=false;msg("החשבון נמחק.",true)})
-  .catch(function(e){msg(e&&e.code==="auth/requires-recent-login"?"מטעמי אבטחה התחבר מחדש ואז נסה למחוק שוב.":"המחיקה נכשלה.")})};
+  .then(function(){return deleteUser(auth.currentUser)}).then(function(){S.cur=null;S.me=false;msg(L("החשבון נמחק."),true)})
+  .catch(function(e){msg(e&&e.code==="auth/requires-recent-login"?L("מטעמי אבטחה התחבר מחדש ואז נסה למחוק שוב."):L("המחיקה נכשלה."))})};
 
-/* ---------- 7. אתחול ---------- */
-document.addEventListener("click",function(e){var b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.i,b)});
+/* ---------- 7. תרגומים: [אנגלית, ערבית, רוסית, ספרדית] ---------- */
+var TR={
+"חלוקת הוצאות משותפות": [
+"Shared expense splitting",
+"تقسيم المصاريف المشتركة",
+"Общие расходы",
+"Gastos compartidos"
+],
+"אני": [
+"Me",
+"أنا",
+"Я",
+"Yo"
+],
+"השמירה נכשלה. בדוק חיבור ונסה שוב.": [
+"Save failed. Check your connection and try again.",
+"فشل الحفظ. تحقق من الاتصال وحاول مجددًا.",
+"Не удалось сохранить. Проверьте соединение и повторите попытку.",
+"No se pudo guardar. Revisa tu conexión e inténtalo de nuevo."
+],
+"נשמר.": [
+"Saved.",
+"تم الحفظ.",
+"Сохранено.",
+"Guardado."
+],
+"השמירה נכשלה. נסה שוב.": [
+"Save failed. Try again.",
+"فشل الحفظ. حاول مجددًا.",
+"Не удалось сохранить. Повторите попытку.",
+"No se pudo guardar. Inténtalo de nuevo."
+],
+"חלוקה בין {0}": [
+"Split between {0}",
+"مقسّم بين {0}",
+"Делится на {0}",
+"Dividido entre {0}"
+],
+"טוען...": [
+"Loading...",
+"جارٍ التحميل...",
+"Загрузка...",
+"Cargando..."
+],
+"חזרה": [
+"Back",
+"رجوع",
+"Назад",
+"Atrás"
+],
+"החשבון שלי": [
+"My account",
+"حسابي",
+"Мой аккаунт",
+"Mi cuenta"
+],
+"קבוצה לכל טיול, דירה או ארוחה.": [
+"A group for every trip, apartment or dinner.",
+"مجموعة لكل رحلة أو شقة أو وجبة.",
+"Группа для каждой поездки, квартиры или ужина.",
+"Un grupo para cada viaje, piso o cena."
+],
+"חזרה לכל הקבוצות": [
+"Back to all groups",
+"العودة إلى كل المجموعات",
+"Ко всем группам",
+"Volver a todos los grupos"
+],
+"מי שילם, מי חייב, ומי צריך להעביר למי.": [
+"Who paid, who owes, and who should pay whom.",
+"من دفع، ومن مدين، ومن يجب أن يحوّل لمن.",
+"Кто заплатил, кто должен и кто кому переводит.",
+"Quién pagó, quién debe y quién tiene que pagar a quién."
+],
+"שם": [
+"Name",
+"الاسم",
+"Имя",
+"Nombre"
+],
+"אימייל": [
+"Email",
+"البريد الإلكتروني",
+"Эл. почта",
+"Correo electrónico"
+],
+"סיסמה": [
+"Password",
+"كلمة المرور",
+"Пароль",
+"Contraseña"
+],
+"צור חשבון": [
+"Create account",
+"إنشاء حساب",
+"Создать аккаунт",
+"Crear cuenta"
+],
+"התחבר": [
+"Sign in",
+"تسجيل الدخول",
+"Войти",
+"Iniciar sesión"
+],
+"יש לי כבר חשבון": [
+"I already have an account",
+"لدي حساب بالفعل",
+"У меня уже есть аккаунт",
+"Ya tengo cuenta"
+],
+"אין חשבון? הירשם": [
+"No account? Sign up",
+"ليس لديك حساب؟ سجّل",
+"Нет аккаунта? Зарегистрируйтесь",
+"¿Sin cuenta? Regístrate"
+],
+"שכחתי סיסמה": [
+"Forgot password",
+"نسيت كلمة المرور",
+"Забыл пароль",
+"Olvidé mi contraseña"
+],
+"חלקו הוצאות עם חברים, בלי ריבים ובלי אקסלים": [
+"Split expenses with friends, no fights, no spreadsheets",
+"قسّموا المصاريف مع الأصدقاء، بلا خلافات وبلا جداول",
+"Делите расходы с друзьями без споров и таблиц",
+"Divide gastos con amigos, sin peleas ni hojas de cálculo"
+],
+"פותחים קבוצה לטיול, לדירה או לארוחה": [
+"Create a group for a trip, apartment or dinner",
+"أنشئوا مجموعة لرحلة أو شقة أو وجبة",
+"Создайте группу для поездки, квартиры или ужина",
+"Crea un grupo para un viaje, piso o cena"
+],
+"מזמינים חברים בקישור אחד בוואטסאפ": [
+"Invite friends with one WhatsApp link",
+"ادعوا الأصدقاء برابط واحد عبر واتساب",
+"Пригласите друзей одной ссылкой в WhatsApp",
+"Invita a tus amigos con un enlace de WhatsApp"
+],
+"רואים מי חייב למי ומשלמים ב-Bit או PayBox": [
+"See who owes whom and pay with Bit or PayBox",
+"اعرفوا من مدين لمن وادفعوا عبر Bit أو PayBox",
+"Смотрите, кто кому должен, и платите через Bit или PayBox",
+"Mira quién debe a quién y paga con Bit o PayBox"
+],
+"המשך עם Google": [
+"Continue with Google",
+"المتابعة عبر Google",
+"Продолжить с Google",
+"Continuar con Google"
+],
+"או עם אימייל": [
+"or with email",
+"أو بالبريد الإلكتروني",
+"или по эл. почте",
+"o con correo electrónico"
+],
+"הקבוצות שלך מסונכרנות בכל מכשיר.": [
+"Your groups sync across all your devices.",
+"مجموعاتك متزامنة على جميع أجهزتك.",
+"Ваши группы синхронизируются на всех устройствах.",
+"Tus grupos se sincronizan en todos tus dispositivos."
+],
+"אמת את האימייל": [
+"Verify your email",
+"أكّد بريدك الإلكتروني",
+"Подтвердите почту",
+"Verifica tu correo"
+],
+"שלחנו קישור אימות ל-{0}. לחץ עליו וחזור לכאן. בדוק גם בתיקיית הספאם.": [
+"We sent a verification link to {0}. Tap it and come back here. Check your spam folder too.",
+"أرسلنا رابط التحقق إلى {0}. اضغط عليه ثم عد إلى هنا. تحقق أيضًا من مجلد الرسائل غير المرغوبة.",
+"Мы отправили ссылку для подтверждения на {0}. Перейдите по ней и вернитесь сюда. Проверьте также папку «Спам».",
+"Enviamos un enlace de verificación a {0}. Púlsalo y vuelve aquí. Revisa también la carpeta de spam."
+],
+"אימתתי, המשך": [
+"I verified, continue",
+"لقد أكدت، تابع",
+"Подтвердил, продолжить",
+"Ya verifiqué, continuar"
+],
+"שלח שוב": [
+"Send again",
+"أعد الإرسال",
+"Отправить снова",
+"Enviar de nuevo"
+],
+"התנתק": [
+"Sign out",
+"تسجيل الخروج",
+"Выйти",
+"Cerrar sesión"
+],
+"הוזמנת להצטרף ל{0}": [
+"You were invited to join {0}",
+"تمت دعوتك للانضمام إلى {0}",
+"Вас пригласили в группу {0}",
+"Te invitaron a unirte a {0}"
+],
+"מי אתה ברשימה?": [
+"Who are you on the list?",
+"من أنت في القائمة؟",
+"Кто вы в списке?",
+"¿Quién eres en la lista?"
+],
+"אני לא ברשימה": [
+"I'm not on the list",
+"لست في القائمة",
+"Меня нет в списке",
+"No estoy en la lista"
+],
+"השם שלך (אם לא ברשימה)": [
+"Your name (if not on the list)",
+"اسمك (إذا لم تكن في القائمة)",
+"Ваше имя (если вас нет в списке)",
+"Tu nombre (si no estás en la lista)"
+],
+"הצטרף": [
+"Join",
+"انضم",
+"Присоединиться",
+"Unirme"
+],
+"שלום {0}": [
+"Hi {0}",
+"مرحبًا {0}",
+"Привет, {0}",
+"Hola, {0}"
+],
+"חייבים לך": [
+"Owed to you",
+"مستحق لك",
+"Вам должны",
+"Te deben"
+],
+"אתה חייב": [
+"You owe",
+"عليك",
+"Вы должны",
+"Debes"
+],
+"קבוצה חדשה": [
+"New group",
+"مجموعة جديدة",
+"Новая группа",
+"Nuevo grupo"
+],
+"למשל: טיול לאילת": [
+"e.g. Eilat trip",
+"مثال: رحلة إلى إيلات",
+"Например: поездка в Эйлат",
+"Ej.: viaje a Eilat"
+],
+"צור קבוצה": [
+"Create group",
+"إنشاء مجموعة",
+"Создать группу",
+"Crear grupo"
+],
+"עוד אין קבוצות. צור את הראשונה למעלה, או פתח קישור הזמנה מחבר.": [
+"No groups yet. Create your first one above, or open an invite link from a friend.",
+"لا توجد مجموعات بعد. أنشئ مجموعتك الأولى أعلاه، أو افتح رابط دعوة من صديق.",
+"Групп пока нет. Создайте первую выше или откройте ссылку-приглашение от друга.",
+"Aún no hay grupos. Crea el primero arriba o abre un enlace de invitación de un amigo."
+],
+"חייבים לך {0}": [
+"Owed to you {0}",
+"مستحق لك {0}",
+"Вам должны {0}",
+"Te deben {0}"
+],
+"אתה חייב {0}": [
+"You owe {0}",
+"عليك {0}",
+"Вы должны {0}",
+"Debes {0}"
+],
+"מאוזן": [
+"Settled",
+"متوازن",
+"В расчёте",
+"Saldado"
+],
+"{0} חברים": [
+"{0} members",
+"{0} أعضاء",
+"Участников: {0}",
+"{0} miembros"
+],
+"מחק": [
+"Delete",
+"حذف",
+"Удалить",
+"Eliminar"
+],
+"שפה": [
+"Language",
+"اللغة",
+"Язык",
+"Idioma"
+],
+"השם שלי בקבוצות": [
+"My name in groups",
+"اسمي في المجموعات",
+"Моё имя в группах",
+"Mi nombre en los grupos"
+],
+"שמור שם": [
+"Save name",
+"احفظ الاسم",
+"Сохранить имя",
+"Guardar nombre"
+],
+"איך אני מעדיף לקבל כסף?": [
+"How do I prefer to receive money?",
+"كيف أفضّل استلام المال؟",
+"Как мне удобнее получать деньги?",
+"¿Cómo prefiero recibir dinero?"
+],
+"מתעדכן בכל הקבוצות שלך.": [
+"Updates in all your groups.",
+"يتحدّث في جميع مجموعاتك.",
+"Обновляется во всех ваших группах.",
+"Se actualiza en todos tus grupos."
+],
+"טלפון לקבלת תשלום (אופציונלי)": [
+"Phone number for payments (optional)",
+"رقم الهاتف لاستلام المدفوعات (اختياري)",
+"Телефон для получения платежей (необязательно)",
+"Teléfono para recibir pagos (opcional)"
+],
+"הטלפון יוצג רק לחברים בקבוצות שלך, כדי שיוכלו לשלוח לך כסף ב-Bit או ב-PayBox.": [
+"Your phone is shown only to members of your groups, so they can send you money with Bit or PayBox.",
+"يظهر رقم الهاتف لأعضاء مجموعاتك فقط، ليتمكنوا من إرسال المال إليك عبر Bit أو PayBox.",
+"Телефон виден только участникам ваших групп, чтобы они могли отправить вам деньги через Bit или PayBox.",
+"Tu teléfono solo lo ven los miembros de tus grupos, para que puedan enviarte dinero con Bit o PayBox."
+],
+"שמור טלפון": [
+"Save phone",
+"احفظ الهاتف",
+"Сохранить телефон",
+"Guardar teléfono"
+],
+"מראה": [
+"Appearance",
+"المظهر",
+"Оформление",
+"Apariencia"
+],
+"אוטומטי": [
+"Automatic",
+"تلقائي",
+"Авто",
+"Automático"
+],
+"בהיר": [
+"Light",
+"فاتح",
+"Светлая",
+"Claro"
+],
+"כהה": [
+"Dark",
+"داكن",
+"Тёмная",
+"Oscuro"
+],
+"התראות כשחבר מוסיף הוצאה": [
+"Notify me when a friend adds an expense",
+"إشعار عند إضافة صديق لمصروف",
+"Уведомлять, когда друг добавляет расход",
+"Avisarme cuando un amigo añada un gasto"
+],
+"כבוי": [
+"Off",
+"متوقف",
+"Выкл.",
+"Desactivado"
+],
+"פעיל": [
+"On",
+"مفعّل",
+"Вкл.",
+"Activado"
+],
+"ההתראות מופיעות כשהאפליקציה פתוחה או פועלת ברקע. התראות כשהאפליקציה סגורה לגמרי דורשות שרת ועדיין לא נתמכות.": [
+"Notifications appear while the app is open or running in the background. Notifications when the app is fully closed require a server and are not supported yet.",
+"تظهر الإشعارات أثناء فتح التطبيق أو عمله في الخلفية. الإشعارات عند إغلاق التطبيق تمامًا تتطلب خادمًا وغير مدعومة بعد.",
+"Уведомления приходят, пока приложение открыто или работает в фоне. Уведомления при полностью закрытом приложении требуют сервера и пока не поддерживаются.",
+"Las notificaciones aparecen con la app abierta o en segundo plano. Con la app cerrada del todo se necesita un servidor y aún no están disponibles."
+],
+"מחק את החשבון שלי": [
+"Delete my account",
+"احذف حسابي",
+"Удалить мой аккаунт",
+"Eliminar mi cuenta"
+],
+"התקנה כאפליקציה": [
+"Install as an app",
+"التثبيت كتطبيق",
+"Установить как приложение",
+"Instalar como app"
+],
+"אייקון על מסך הבית ופתיחה במסך מלא.": [
+"An icon on your home screen and full-screen mode.",
+"أيقونة على الشاشة الرئيسية وفتح بملء الشاشة.",
+"Значок на главном экране и полноэкранный режим.",
+"Un icono en la pantalla de inicio y pantalla completa."
+],
+"התקן": [
+"Install",
+"ثبّت",
+"Установить",
+"Instalar"
+],
+"בכרום: תפריט ⋮ ואז הוספה למסך הבית. באייפון (ספארי): כפתור שיתוף ואז הוסף למסך הבית.": [
+"In Chrome: menu ⋮ then Add to Home screen. On iPhone (Safari): Share button then Add to Home Screen.",
+"في كروم: القائمة ⋮ ثم إضافة إلى الشاشة الرئيسية. على آيفون (سفاري): زر المشاركة ثم إضافة إلى الشاشة الرئيسية.",
+"В Chrome: меню ⋮, затем «Добавить на главный экран». На iPhone (Safari): кнопка «Поделиться», затем «На экран “Домой”».",
+"En Chrome: menú ⋮ y Añadir a pantalla de inicio. En iPhone (Safari): botón Compartir y Añadir a pantalla de inicio."
+],
+"הזמן חברים": [
+"Invite friends",
+"ادعُ الأصدقاء",
+"Пригласить друзей",
+"Invitar amigos"
+],
+"שלח את הקישור. מי שנכנס אליו מתחבר ומצטרף לקבוצה.": [
+"Send the link. Anyone who opens it signs in and joins the group.",
+"أرسل الرابط. كل من يفتحه يسجّل الدخول وينضم إلى المجموعة.",
+"Отправьте ссылку. Каждый, кто её откроет, войдёт и присоединится к группе.",
+"Envía el enlace. Quien lo abra inicia sesión y se une al grupo."
+],
+"שלח קישור בוואטסאפ": [
+"Send link on WhatsApp",
+"أرسل الرابط عبر واتساب",
+"Отправить ссылку в WhatsApp",
+"Enviar enlace por WhatsApp"
+],
+"העתק קישור": [
+"Copy link",
+"انسخ الرابط",
+"Копировать ссылку",
+"Copiar enlace"
+],
+"הוספת חבר ידנית (בלי אפליקציה)": [
+"Add a member manually (without the app)",
+"إضافة عضو يدويًا (بدون التطبيق)",
+"Добавить участника вручную (без приложения)",
+"Añadir miembro manualmente (sin la app)"
+],
+"איך הוא מעדיף לקבל כסף?": [
+"How does he/she prefer to receive money?",
+"كيف يفضّل استلام المال؟",
+"Как ему удобнее получать деньги?",
+"¿Cómo prefiere recibir dinero?"
+],
+"טלפון (אופציונלי)": [
+"Phone (optional)",
+"الهاتف (اختياري)",
+"Телефон (необязательно)",
+"Teléfono (opcional)"
+],
+"הוסף": [
+"Add",
+"أضف",
+"Добавить",
+"Añadir"
+],
+"אתה": [
+"you",
+"أنت",
+"вы",
+"tú"
+],
+"הסר": [
+"Remove",
+"إزالة",
+"Убрать",
+"Quitar"
+],
+"הגדרות קבוצה": [
+"Group settings",
+"إعدادات المجموعة",
+"Настройки группы",
+"Ajustes del grupo"
+],
+"שם הקבוצה": [
+"Group name",
+"اسم المجموعة",
+"Название группы",
+"Nombre del grupo"
+],
+"מטבע הקבוצה": [
+"Group currency",
+"عملة المجموعة",
+"Валюта группы",
+"Moneda del grupo"
+],
+"משנה רק את הסימן המוצג, לא ממיר סכומים קיימים.": [
+"Changes only the displayed symbol, does not convert existing amounts.",
+"يغيّر الرمز المعروض فقط ولا يحوّل المبالغ الحالية.",
+"Меняет только отображаемый символ, существующие суммы не пересчитываются.",
+"Solo cambia el símbolo mostrado, no convierte los importes existentes."
+],
+"עזוב קבוצה": [
+"Leave group",
+"غادر المجموعة",
+"Покинуть группу",
+"Salir del grupo"
+],
+"איך לחלק?": [
+"How to split?",
+"كيف تُقسَّم؟",
+"Как разделить?",
+"¿Cómo dividir?"
+],
+"מי משתתף בחלוקה?": [
+"Who takes part in the split?",
+"من يشارك في التقسيم؟",
+"Кто участвует в разделе?",
+"¿Quién participa en el reparto?"
+],
+"חלק שווה": [
+"Split equally",
+"وزّع بالتساوي",
+"Поровну",
+"Repartir igual"
+],
+"{0} שילם": [
+"{0} paid",
+"{0} دفع",
+"{0} заплатил(а)",
+"{0} pagó"
+],
+"ערוך": [
+"Edit",
+"تعديل",
+"Изменить",
+"Editar"
+],
+"לא נמצאו הוצאות.": [
+"No expenses found.",
+"لم يتم العثور على مصاريف.",
+"Расходы не найдены.",
+"No se encontraron gastos."
+],
+"הוצאות חוזרות": [
+"Recurring expenses",
+"مصاريف متكررة",
+"Повторяющиеся расходы",
+"Gastos recurrentes"
+],
+"כל שבוע": [
+"Every week",
+"كل أسبوع",
+"Каждую неделю",
+"Cada semana"
+],
+"כל חודש": [
+"Every month",
+"كل شهر",
+"Каждый месяц",
+"Cada mes"
+],
+"הבאה: {0}": [
+"Next: {0}",
+"التالي: {0}",
+"Следующий: {0}",
+"Próximo: {0}"
+],
+"צריך לפחות שני אנשים. הזמן חבר בלשונית חברים.": [
+"You need at least two people. Invite a friend in the Members tab.",
+"تحتاج إلى شخصين على الأقل. ادعُ صديقًا من تبويب الأعضاء.",
+"Нужно минимум два человека. Пригласите друга во вкладке «Участники».",
+"Hacen falta al menos dos personas. Invita a un amigo en la pestaña Miembros."
+],
+"עריכת הוצאה": [
+"Edit expense",
+"تعديل المصروف",
+"Изменить расход",
+"Editar gasto"
+],
+"ביטול": [
+"Cancel",
+"إلغاء",
+"Отмена",
+"Cancelar"
+],
+"על מה שילמו?": [
+"What was paid for?",
+"على ماذا تم الدفع؟",
+"За что заплатили?",
+"¿Qué se pagó?"
+],
+"למשל: ארוחת ערב": [
+"e.g. Dinner",
+"مثال: عشاء",
+"Например: ужин",
+"Ej.: cena"
+],
+"כמה?": [
+"How much?",
+"كم المبلغ؟",
+"Сколько?",
+"¿Cuánto?"
+],
+"מטבע": [
+"Currency",
+"العملة",
+"Валюта",
+"Moneda"
+],
+"שער: 1 {0} = כמה {1}?": [
+"Rate: 1 {0} = how many {1}?",
+"السعر: 1 {0} = كم {1}؟",
+"Курс: 1 {0} = сколько {1}?",
+"Cambio: 1 {0} = ¿cuántos {1}?"
+],
+"מי שילם?": [
+"Who paid?",
+"من دفع؟",
+"Кто платил?",
+"¿Quién pagó?"
+],
+"תאריך": [
+"Date",
+"التاريخ",
+"Дата",
+"Fecha"
+],
+"קטגוריה": [
+"Category",
+"الفئة",
+"Категория",
+"Categoría"
+],
+"הוצאה חוזרת": [
+"Recurring expense",
+"مصروف متكرر",
+"Повторяющийся расход",
+"Gasto recurrente"
+],
+"שמור שינויים": [
+"Save changes",
+"احفظ التغييرات",
+"Сохранить изменения",
+"Guardar cambios"
+],
+"שמור הוצאה": [
+"Save expense",
+"احفظ المصروف",
+"Сохранить расход",
+"Guardar gasto"
+],
+"עוד אין הוצאות. הוסף את הראשונה למעלה.": [
+"No expenses yet. Add the first one above.",
+"لا توجد مصاريف بعد. أضف الأول أعلاه.",
+"Расходов пока нет. Добавьте первый выше.",
+"Aún no hay gastos. Añade el primero arriba."
+],
+"חיפוש הוצאה...": [
+"Search expenses...",
+"ابحث عن مصروف...",
+"Поиск расходов...",
+"Buscar gastos..."
+],
+"כל הקטגוריות": [
+"All categories",
+"كل الفئات",
+"Все категории",
+"Todas las categorías"
+],
+"כל המשלמים": [
+"All payers",
+"كل الدافعين",
+"Все плательщики",
+"Todos los pagadores"
+],
+"סה״כ {0}% מתוך 100%": [
+"Total {0}% of 100%",
+"المجموع {0}% من 100%",
+"Итого {0}% из 100%",
+"Total {0}% de 100%"
+],
+"סה״כ {0} מתוך {1}": [
+"Total {0} of {1}",
+"المجموع {0} من {1}",
+"Итого {0} из {1}",
+"Total {0} de {1}"
+],
+"אחרי שתוסיף הוצאות, כאן יופיע מי חייב למי.": [
+"After you add expenses, who owes whom will appear here.",
+"بعد إضافة المصاريف سيظهر هنا من مدين لمن.",
+"После добавления расходов здесь появится, кто кому должен.",
+"Cuando añadas gastos, aquí verás quién debe a quién."
+],
+"ההעברות שיסגרו הכול": [
+"Transfers that settle everything",
+"التحويلات التي تُنهي كل شيء",
+"Переводы, которые закроют все долги",
+"Transferencias que lo saldan todo"
+],
+"הכול מאוזן. אף אחד לא חייב כלום.": [
+"All settled. Nobody owes anything.",
+"كل شيء متوازن. لا أحد مدين بشيء.",
+"Всё в расчёте. Никто ничего не должен.",
+"Todo saldado. Nadie debe nada."
+],
+"{0} מעביר ל{1}": [
+"{0} pays {1}",
+"{0} يحوّل إلى {1}",
+"{0} переводит {1}",
+"{0} paga a {1}"
+],
+"מעדיף: {0}": [
+"Prefers: {0}",
+"يفضّل: {0}",
+"Предпочитает: {0}",
+"Prefiere: {0}"
+],
+"שלם": [
+"Pay",
+"ادفع",
+"Оплатить",
+"Pagar"
+],
+"תזכורת": [
+"Remind",
+"تذكير",
+"Напомнить",
+"Recordar"
+],
+"כבר שולם": [
+"Already paid",
+"تم الدفع",
+"Уже оплачено",
+"Ya pagado"
+],
+"{0} העביר ל{1}": [
+"{0} paid {1}",
+"{0} حوّل إلى {1}",
+"{0} перевёл(а) {1}",
+"{0} pagó a {1}"
+],
+"בטל": [
+"Undo",
+"تراجع",
+"Отменить",
+"Deshacer"
+],
+"שלח סיכום בוואטסאפ": [
+"Send summary on WhatsApp",
+"أرسل الملخص عبر واتساب",
+"Отправить итог в WhatsApp",
+"Enviar resumen por WhatsApp"
+],
+"שתף כתמונה": [
+"Share as image",
+"شارك كصورة",
+"Поделиться картинкой",
+"Compartir como imagen"
+],
+"ייצוא ל-Excel": [
+"Export to Excel",
+"تصدير إلى Excel",
+"Экспорт в Excel",
+"Exportar a Excel"
+],
+"אחרי שתוסיף הוצאות, כאן יופיעו הסטטיסטיקות.": [
+"After you add expenses, statistics will appear here.",
+"بعد إضافة المصاريف ستظهر الإحصاءات هنا.",
+"После добавления расходов здесь появится статистика.",
+"Cuando añadas gastos, aquí verás las estadísticas."
+],
+"סה״כ הוצאות": [
+"Total expenses",
+"إجمالي المصاريف",
+"Всего расходов",
+"Total de gastos"
+],
+"מספר הוצאות": [
+"Number of expenses",
+"عدد المصاريف",
+"Количество расходов",
+"Número de gastos"
+],
+"לפי קטגוריה": [
+"By category",
+"حسب الفئة",
+"По категориям",
+"Por categoría"
+],
+"מי שילם הכי הרבה": [
+"Who paid the most",
+"من دفع أكثر",
+"Кто заплатил больше всех",
+"Quién pagó más"
+],
+"הנדיב של הקבוצה: {0}": [
+"The group's most generous: {0}",
+"الأكثر كرمًا في المجموعة: {0}",
+"Самый щедрый в группе: {0}",
+"El más generoso del grupo: {0}"
+],
+"החלק של כל אחד בהוצאות": [
+"Everyone's share of the expenses",
+"حصة كل شخص من المصاريف",
+"Доля каждого в расходах",
+"La parte de cada uno en los gastos"
+],
+"לפי חודש": [
+"By month",
+"حسب الشهر",
+"По месяцам",
+"Por mes"
+],
+"{0} הוסיף: {1} ({2})": [
+"{0} added: {1} ({2})",
+"{0} أضاف: {1} ({2})",
+"{0} добавил(а): {1} ({2})",
+"{0} añadió: {1} ({2})"
+],
+"{0} ערך: {1} ({2})": [
+"{0} edited: {1} ({2})",
+"{0} عدّل: {1} ({2})",
+"{0} изменил(а): {1} ({2})",
+"{0} editó: {1} ({2})"
+],
+"{0} מחק: {1} ({2})": [
+"{0} deleted: {1} ({2})",
+"{0} حذف: {1} ({2})",
+"{0} удалил(а): {1} ({2})",
+"{0} eliminó: {1} ({2})"
+],
+"{0} שחזר: {1} ({2})": [
+"{0} restored: {1} ({2})",
+"{0} استعاد: {1} ({2})",
+"{0} восстановил(а): {1} ({2})",
+"{0} restauró: {1} ({2})"
+],
+"{0} סימן ששולם: {1} ({2})": [
+"{0} marked as paid: {1} ({2})",
+"{0} وضع علامة مدفوع: {1} ({2})",
+"{0} отметил(а) оплату: {1} ({2})",
+"{0} marcó como pagado: {1} ({2})"
+],
+"{0} ביטל סימון תשלום: {1} ({2})": [
+"{0} unmarked payment: {1} ({2})",
+"{0} ألغى علامة الدفع: {1} ({2})",
+"{0} отменил(а) отметку об оплате: {1} ({2})",
+"{0} desmarcó el pago: {1} ({2})"
+],
+"{0} הוסיף חבר: {1}": [
+"{0} added a member: {1}",
+"{0} أضاف عضوًا: {1}",
+"{0} добавил(а) участника: {1}",
+"{0} añadió un miembro: {1}"
+],
+"{0} יצר הוצאה חוזרת: {1} ({2})": [
+"{0} created a recurring expense: {1} ({2})",
+"{0} أنشأ مصروفًا متكررًا: {1} ({2})",
+"{0} создал(а) повторяющийся расход: {1} ({2})",
+"{0} creó un gasto recurrente: {1} ({2})"
+],
+"{0} מחק הוצאה חוזרת: {1}": [
+"{0} deleted a recurring expense: {1}",
+"{0} حذف مصروفًا متكررًا: {1}",
+"{0} удалил(а) повторяющийся расход: {1}",
+"{0} eliminó un gasto recurrente: {1}"
+],
+"נוספה אוטומטית הוצאה חוזרת: {0} ({1})": [
+"Recurring expense added automatically: {0} ({1})",
+"أُضيف مصروف متكرر تلقائيًا: {0} ({1})",
+"Автоматически добавлен повторяющийся расход: {0} ({1})",
+"Gasto recurrente añadido automáticamente: {0} ({1})"
+],
+"עוד אין פעילות.": [
+"No activity yet.",
+"لا يوجد نشاط بعد.",
+"Активности пока нет.",
+"Aún no hay actividad."
+],
+"מסור {0} במזומן ל{1}.": [
+"Hand {0} in cash to {1}.",
+"سلّم {0} نقدًا إلى {1}.",
+"Передайте {0} наличными ({1}).",
+"Entrega {0} en efectivo a {1}."
+],
+"העבר {0} בהעברה בנקאית ל{1}.": [
+"Send {0} by bank transfer to {1}.",
+"حوّل {0} بتحويل مصرفي إلى {1}.",
+"Переведите {0} банковским переводом ({1}).",
+"Envía {0} por transferencia bancaria a {1}."
+],
+"פתח את {0} והעבר {1} ל{2}.": [
+"Open {0} and send {1} to {2}.",
+"افتح {0} وحوّل {1} إلى {2}.",
+"Откройте {0} и переведите {1} ({2}).",
+"Abre {0} y envía {1} a {2}."
+],
+"האפליקציה שלו": [
+"his/her app",
+"تطبيقه",
+"его приложение",
+"su app"
+],
+"העברה ל{0}": [
+"Transfer to {0}",
+"تحويل إلى {0}",
+"Перевод для {0}",
+"Transferencia a {0}"
+],
+"סגור": [
+"Close",
+"إغلاق",
+"Закрыть",
+"Cerrar"
+],
+"העתק טלפון": [
+"Copy phone",
+"انسخ الهاتف",
+"Копировать телефон",
+"Copiar teléfono"
+],
+"העתק סכום": [
+"Copy amount",
+"انسخ المبلغ",
+"Копировать сумму",
+"Copiar importe"
+],
+"סימנתי ששילמתי": [
+"I paid",
+"لقد دفعت",
+"Я оплатил(а)",
+"Ya pagué"
+],
+"ההתחברות נכשלה. נסה שוב.": [
+"Sign-in failed. Try again.",
+"فشل تسجيل الدخول. حاول مجددًا.",
+"Не удалось войти. Повторите попытку.",
+"Error al iniciar sesión. Inténtalo de nuevo."
+],
+"כתוב קודם את האימייל שלך.": [
+"Enter your email first.",
+"اكتب بريدك الإلكتروني أولًا.",
+"Сначала введите свою почту.",
+"Escribe primero tu correo."
+],
+"שלחנו קישור לאיפוס סיסמה למייל. בדוק גם בספאם.": [
+"We emailed you a password reset link. Check spam too.",
+"أرسلنا رابط إعادة تعيين كلمة المرور إلى بريدك. تحقق أيضًا من الرسائل غير المرغوبة.",
+"Мы отправили ссылку для сброса пароля на почту. Проверьте и «Спам».",
+"Te enviamos un enlace para restablecer la contraseña. Revisa también el spam."
+],
+"האימייל עוד לא אומת. לחץ על הקישור במייל ונסה שוב.": [
+"Email not verified yet. Tap the link in the email and try again.",
+"لم يتم تأكيد البريد بعد. اضغط على الرابط في الرسالة وحاول مجددًا.",
+"Почта ещё не подтверждена. Перейдите по ссылке в письме и повторите.",
+"El correo aún no está verificado. Pulsa el enlace del correo e inténtalo de nuevo."
+],
+"שלחנו מייל אימות חדש.": [
+"We sent a new verification email.",
+"أرسلنا رسالة تحقق جديدة.",
+"Мы отправили новое письмо для подтверждения.",
+"Enviamos un nuevo correo de verificación."
+],
+"יצירת הקבוצה נכשלה. בדוק את כללי האבטחה ב-Firebase.": [
+"Could not create the group. Check the security rules in Firebase.",
+"تعذّر إنشاء المجموعة. تحقق من قواعد الأمان في Firebase.",
+"Не удалось создать группу. Проверьте правила безопасности в Firebase.",
+"No se pudo crear el grupo. Revisa las reglas de seguridad en Firebase."
+],
+"בטוח? לחץ שוב": [
+"Sure? Tap again",
+"هل أنت متأكد؟ اضغط مرة أخرى",
+"Уверены? Нажмите ещё раз",
+"¿Seguro? Pulsa otra vez"
+],
+"המחיקה נכשלה.": [
+"Delete failed.",
+"فشل الحذف.",
+"Не удалось удалить.",
+"Error al eliminar."
+],
+"השם עודכן.": [
+"Name updated.",
+"تم تحديث الاسم.",
+"Название обновлено.",
+"Nombre actualizado."
+],
+"השמירה נכשלה.": [
+"Save failed.",
+"فشل الحفظ.",
+"Не удалось сохранить.",
+"Error al guardar."
+],
+"אתה האחרון, הקבוצה תימחק. לחץ שוב": [
+"You're the last one, the group will be deleted. Tap again",
+"أنت الأخير، ستُحذف المجموعة. اضغط مرة أخرى",
+"Вы последний, группа будет удалена. Нажмите ещё раз",
+"Eres el último, el grupo se eliminará. Pulsa otra vez"
+],
+"העזיבה נכשלה.": [
+"Could not leave the group.",
+"تعذّرت مغادرة المجموعة.",
+"Не удалось покинуть группу.",
+"No se pudo salir del grupo."
+],
+"הצטרף לקבוצה \"{0}\" ב-Tabbly Split:": [
+"Join the group \"{0}\" on Tabbly Split:",
+"انضم إلى المجموعة \"{0}\" في Tabbly Split:",
+"Присоединяйтесь к группе «{0}» в Tabbly Split:",
+"Únete al grupo \"{0}\" en Tabbly Split:"
+],
+"הקישור הועתק.": [
+"Link copied.",
+"تم نسخ الرابط.",
+"Ссылка скопирована.",
+"Enlace copiado."
+],
+"מספר הטלפון לא תקין.": [
+"Invalid phone number.",
+"رقم الهاتف غير صالح.",
+"Неверный номер телефона.",
+"Número de teléfono no válido."
+],
+"לא ניתן להסיר מישהו שמופיע בהוצאות. מחק קודם את ההוצאות שלו.": [
+"You can't remove someone who appears in expenses. Delete their expenses first.",
+"لا يمكن إزالة شخص يظهر في المصاريف. احذف مصاريفه أولًا.",
+"Нельзя убрать участника, который есть в расходах. Сначала удалите его расходы.",
+"No se puede quitar a alguien que aparece en gastos. Elimina antes sus gastos."
+],
+"ההצטרפות נכשלה.": [
+"Could not join.",
+"تعذّر الانضمام.",
+"Не удалось присоединиться.",
+"No se pudo unir."
+],
+"כתוב את שער ההמרה.": [
+"Enter the exchange rate.",
+"اكتب سعر الصرف.",
+"Введите курс обмена.",
+"Escribe el tipo de cambio."
+],
+"בחר לפחות משתתף אחד בחלוקה.": [
+"Select at least one participant.",
+"اختر مشاركًا واحدًا على الأقل.",
+"Выберите хотя бы одного участника.",
+"Elige al menos un participante."
+],
+"הזן ערך לפחות לאחד המשתתפים.": [
+"Enter a value for at least one participant.",
+"أدخل قيمة لمشارك واحد على الأقل.",
+"Введите значение хотя бы для одного участника.",
+"Introduce un valor para al menos un participante."
+],
+"האחוזים חייבים להסתכם ב-100. כרגע: {0}.": [
+"Percentages must add up to 100. Currently: {0}.",
+"يجب أن يكون مجموع النسب 100. الحالي: {0}.",
+"Проценты должны давать в сумме 100. Сейчас: {0}.",
+"Los porcentajes deben sumar 100. Ahora: {0}."
+],
+"הסכומים חייבים להסתכם ב-{0}. כרגע: {1}.": [
+"Amounts must add up to {0}. Currently: {1}.",
+"يجب أن يكون مجموع المبالغ {0}. الحالي: {1}.",
+"Суммы должны давать {0}. Сейчас: {1}.",
+"Los importes deben sumar {0}. Ahora: {1}."
+],
+"ההוצאה נמחקה.": [
+"Expense deleted.",
+"تم حذف المصروف.",
+"Расход удалён.",
+"Gasto eliminado."
+],
+"כתוב קודם את הסכום.": [
+"Enter the amount first.",
+"اكتب المبلغ أولًا.",
+"Сначала введите сумму.",
+"Escribe primero el importe."
+],
+"הסכום {0} הועתק.": [
+"Amount {0} copied.",
+"تم نسخ المبلغ {0}.",
+"Сумма {0} скопирована.",
+"Importe {0} copiado."
+],
+"הטלפון הועתק.": [
+"Phone copied.",
+"تم نسخ الهاتف.",
+"Телефон скопирован.",
+"Teléfono copiado."
+],
+"היי {0}, תזכורת ידידותית: אתה חייב ל{1} {2} ב\"{3}\".": [
+"Hi {0}, a friendly reminder: you owe {1} {2} in \"{3}\".",
+"مرحبًا {0}، تذكير ودّي: أنت مدين لـ{1} بمبلغ {2} في \"{3}\".",
+"Привет, {0}! Дружеское напоминание: вы должны {1} {2} в «{3}».",
+"Hola {0}, un recordatorio amistoso: le debes {2} a {1} en \"{3}\"."
+],
+"אפשר לשלם ב-{0}.": [
+"You can pay with {0}.",
+"يمكنك الدفع عبر {0}.",
+"Можно заплатить через {0}.",
+"Puedes pagar con {0}."
+],
+"תודה!": [
+"Thanks!",
+"شكرًا!",
+"Спасибо!",
+"¡Gracias!"
+],
+"סיכום חלוקת הוצאות – {0}:": [
+"Expense split summary – {0}:",
+"ملخص تقسيم المصاريف – {0}:",
+"Итог по расходам – {0}:",
+"Resumen de gastos – {0}:"
+],
+"סיכום הוצאות": [
+"Expense summary",
+"ملخص المصاريف",
+"Итог расходов",
+"Resumen de gastos"
+],
+"מי חייב למי": [
+"Who owes whom",
+"من مدين لمن",
+"Кто кому должен",
+"Quién debe a quién"
+],
+"הכול מאוזן": [
+"All settled",
+"كل شيء متوازن",
+"Всё в расчёте",
+"Todo saldado"
+],
+"יתרות": [
+"Balances",
+"الأرصدة",
+"Балансы",
+"Saldos"
+],
+"התמונה נשמרה במכשיר.": [
+"Image saved to your device.",
+"تم حفظ الصورة على جهازك.",
+"Картинка сохранена на устройстве.",
+"Imagen guardada en tu dispositivo."
+],
+"תיאור": [
+"Description",
+"الوصف",
+"Описание",
+"Descripción"
+],
+"סכום": [
+"Amount",
+"المبلغ",
+"Сумма",
+"Importe"
+],
+"סכום במטבע מקורי": [
+"Amount in original currency",
+"المبلغ بالعملة الأصلية",
+"Сумма в исходной валюте",
+"Importe en moneda original"
+],
+"שילם": [
+"Paid by",
+"الدافع",
+"Заплатил(а)",
+"Pagó"
+],
+"חלוקה": [
+"Split",
+"التقسيم",
+"Разделение",
+"Reparto"
+],
+"העברות לסגירת החשבון": [
+"Transfers to settle up",
+"التحويلات لتسوية الحساب",
+"Переводы для расчёта",
+"Transferencias para saldar"
+],
+"הקובץ נשמר. אפשר לפתוח אותו באקסל.": [
+"File saved. You can open it in Excel.",
+"تم حفظ الملف. يمكنك فتحه في Excel.",
+"Файл сохранён. Его можно открыть в Excel.",
+"Archivo guardado. Puedes abrirlo en Excel."
+],
+"הדפדפן הזה לא תומך בהתראות.": [
+"This browser doesn't support notifications.",
+"هذا المتصفح لا يدعم الإشعارات.",
+"Этот браузер не поддерживает уведомления.",
+"Este navegador no admite notificaciones."
+],
+"ההתראות הופעלו.": [
+"Notifications enabled.",
+"تم تفعيل الإشعارات.",
+"Уведомления включены.",
+"Notificaciones activadas."
+],
+"ההתראות לא אושרו בדפדפן.": [
+"Notifications were not allowed in the browser.",
+"لم يتم السماح بالإشعارات في المتصفح.",
+"Уведомления не разрешены в браузере.",
+"Las notificaciones no se permitieron en el navegador."
+],
+"בטוח? כל הנתונים שלך יימחקו. לחץ שוב": [
+"Sure? All your data will be deleted. Tap again",
+"هل أنت متأكد؟ ستُحذف جميع بياناتك. اضغط مرة أخرى",
+"Уверены? Все ваши данные будут удалены. Нажмите ещё раз",
+"¿Seguro? Se borrarán todos tus datos. Pulsa otra vez"
+],
+"מטעמי אבטחה, התנתק והתחבר מחדש, ומיד אחר כך מחק את החשבון.": [
+"For security, sign out and sign in again, then delete the account right away.",
+"لأسباب أمنية، سجّل الخروج ثم الدخول مجددًا وبعدها احذف الحساب مباشرة.",
+"В целях безопасности выйдите и войдите снова, а затем сразу удалите аккаунт.",
+"Por seguridad, cierra sesión, vuelve a entrar y borra la cuenta enseguida."
+],
+"החשבון נמחק.": [
+"Account deleted.",
+"تم حذف الحساب.",
+"Аккаунт удалён.",
+"Cuenta eliminada."
+],
+"מטעמי אבטחה התחבר מחדש ואז נסה למחוק שוב.": [
+"For security, sign in again and then try deleting again.",
+"لأسباب أمنية، سجّل الدخول مجددًا ثم حاول الحذف مرة أخرى.",
+"В целях безопасности войдите снова и повторите удаление.",
+"Por seguridad, vuelve a iniciar sesión e inténtalo de nuevo."
+],
+"הקישור לא תקין.": [
+"Invalid link.",
+"الرابط غير صالح.",
+"Недействительная ссылка.",
+"Enlace no válido."
+],
+"לא הצלחתי לטעון את הקבוצות. בדוק את כללי האבטחה ב-Firebase.": [
+"Couldn't load the groups. Check the security rules in Firebase.",
+"تعذّر تحميل المجموعات. تحقق من قواعد الأمان في Firebase.",
+"Не удалось загрузить группы. Проверьте правила безопасности в Firebase.",
+"No se pudieron cargar los grupos. Revisa las reglas de seguridad en Firebase."
+],
+"אוכל": [
+"Food",
+"طعام",
+"Еда",
+"Comida"
+],
+"קניות": [
+"Groceries",
+"مشتريات",
+"Покупки",
+"Compras"
+],
+"תחבורה": [
+"Transport",
+"مواصلات",
+"Транспорт",
+"Transporte"
+],
+"לינה": [
+"Lodging",
+"إقامة",
+"Жильё",
+"Alojamiento"
+],
+"בילוי": [
+"Fun",
+"ترفيه",
+"Развлечения",
+"Ocio"
+],
+"חשבונות": [
+"Bills",
+"فواتير",
+"Счета",
+"Facturas"
+],
+"אחר": [
+"Other",
+"أخرى",
+"Другое",
+"Otros"
+],
+"שקל": [
+"Shekel",
+"شيكل",
+"Шекель",
+"Séquel"
+],
+"דולר": [
+"Dollar",
+"دولار",
+"Доллар",
+"Dólar"
+],
+"אירו": [
+"Euro",
+"يورو",
+"Евро",
+"Euro"
+],
+"פאונד": [
+"Pound",
+"جنيه إسترليني",
+"Фунт",
+"Libra"
+],
+"הוצאות": [
+"Expenses",
+"المصاريف",
+"Расходы",
+"Gastos"
+],
+"סטטיסטיקה": [
+"Stats",
+"إحصاءات",
+"Статистика",
+"Estadísticas"
+],
+"פעילות": [
+"Activity",
+"النشاط",
+"Активность",
+"Actividad"
+],
+"חברים": [
+"Members",
+"الأعضاء",
+"Участники",
+"Miembros"
+],
+"שווה בשווה": [
+"Equal",
+"بالتساوي",
+"Поровну",
+"Igual"
+],
+"באחוזים": [
+"By %",
+"بالنسبة %",
+"В процентах",
+"Por %"
+],
+"בסכומים": [
+"By amount",
+"بالمبلغ",
+"По суммам",
+"Por importe"
+],
+"העברה בנקאית": [
+"Bank transfer",
+"تحويل مصرفي",
+"Банковский перевод",
+"Transferencia bancaria"
+],
+"מזומן": [
+"Cash",
+"نقدًا",
+"Наличные",
+"Efectivo"
+],
+"אימייל או סיסמה שגויים.": [
+"Wrong email or password.",
+"البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+"Неверная почта или пароль.",
+"Correo o contraseña incorrectos."
+],
+"כבר קיים חשבון עם האימייל הזה. נסה להתחבר.": [
+"An account with this email already exists. Try signing in.",
+"يوجد حساب بهذا البريد بالفعل. جرّب تسجيل الدخول.",
+"Аккаунт с этой почтой уже существует. Попробуйте войти.",
+"Ya existe una cuenta con este correo. Prueba a iniciar sesión."
+],
+"הסיסמה חלשה מדי. נדרשים לפחות 6 תווים.": [
+"Password too weak. At least 6 characters required.",
+"كلمة المرور ضعيفة. مطلوب 6 أحرف على الأقل.",
+"Слишком слабый пароль. Нужно не менее 6 символов.",
+"Contraseña demasiado débil. Mínimo 6 caracteres."
+],
+"כתובת האימייל לא תקינה.": [
+"Invalid email address.",
+"عنوان البريد الإلكتروني غير صالح.",
+"Некорректный адрес почты.",
+"Dirección de correo no válida."
+],
+"יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.": [
+"Too many attempts. Try again in a few minutes.",
+"محاولات كثيرة. حاول مجددًا بعد بضع دقائق.",
+"Слишком много попыток. Повторите через несколько минут.",
+"Demasiados intentos. Inténtalo de nuevo en unos minutos."
+],
+"התחברות באימייל עוד לא הופעלה ב-Firebase.": [
+"Email sign-in isn't enabled in Firebase yet.",
+"لم يتم تفعيل تسجيل الدخول بالبريد في Firebase بعد.",
+"Вход по почте ещё не включён в Firebase.",
+"El inicio de sesión por correo aún no está activado en Firebase."
+],
+"אין חיבור לאינטרנט.": [
+"No internet connection.",
+"لا يوجد اتصال بالإنترنت.",
+"Нет подключения к интернету.",
+"Sin conexión a internet."
+],
+"משהו השתבש. נסה שוב.": [
+"Something went wrong. Try again.",
+"حدث خطأ ما. حاول مجددًا.",
+"Что-то пошло не так. Повторите попытку.",
+"Algo salió mal. Inténtalo de nuevo."
+]
+};
+
+/* ---------- 8. אתחול ---------- */
+document.addEventListener("click",function(e){if(e.target.id==="sheet"){closeSheet();return}var b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.i,b)});
 document.addEventListener("change",function(e){var s=e.target.closest("[data-c]");if(s&&A[s.dataset.c])A[s.dataset.c](s.dataset.i,s)});
-document.addEventListener("input",function(e){if(e.target.closest&&e.target.closest(".sv,#ea,#er"))updateRem()});
-document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.closest&&e.target.closest("#le,#lp,#ln"))A.emailGo()});
+document.addEventListener("input",function(e){var t=e.target;if(t.id==="fq"){S.f.q=t.value;refreshList();return}if(t.closest&&t.closest(".sv,#ea,#er"))updateRem()});
+document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.closest&&e.target.closest("#le,#lp,#ln"))A.emailGo();if(e.key==="Escape")closeSheet()});
 window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();S.inst=e;if(S.me)render()});
 if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
-function tryJoin(id){getDoc(doc(db,"groups",id)).then(function(s){if(!s.exists()){msg("הקישור לא תקין.");return}
+function tryJoin(id){getDoc(doc(db,"groups",id)).then(function(s){if(!s.exists()){msg(L("הקישור לא תקין."));return}
   var d=s.data();S.pend=null;history.replaceState(null,"",location.pathname);
-  if(d.members.indexOf(S.user.uid)>-1)S.cur=id;else S.join={id:id,data:d};render()}).catch(function(){msg("הקישור לא תקין.")})}
+  if(d.members.indexOf(S.user.uid)>-1)S.cur=id;else S.join={id:id,data:d};render()}).catch(function(){msg(L("הקישור לא תקין."))})}
 onAuthStateChanged(auth,function(u){S.user=u;S.ready=true;if(unsub){unsub();unsub=null}seen=null;
   if(u){unsub=onSnapshot(query(collection(db,"groups"),where("members","array-contains",u.uid)),function(sn){
-      var list=sn.docs.map(function(d){var x=d.data();x.id=d.id;return x}).sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0)});
+      var list=sn.docs.map(function(d){var x=d.data();x.id=d.id;x.log=x.log||[];x.rec=x.rec||[];return x}).sort(function(a,b){return(b.createdAt||0)-(a.createdAt||0)});
       checkNew(list);S.groups=list;render()},
-      function(){msg("לא הצלחתי לטעון את הקבוצות. בדוק את כללי האבטחה ב-Firebase.")});
-    if(S.pend)tryJoin(S.pend)}else{S.groups=[];S.cur=null}
+      function(){msg(L("לא הצלחתי לטעון את הקבוצות. בדוק את כללי האבטחה ב-Firebase."))});
+    if(S.pend)tryJoin(S.pend)}else{S.groups=[];S.cur=null;closeSheet()}
   render()});
-render();
+applyLang(LANG);render();
 </script>
 </body>
 </html>
